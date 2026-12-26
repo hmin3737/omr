@@ -9,6 +9,7 @@ import {
   gradeRawAnswers,
   gradedToParsedResult,
   buildDefaultAnswerKey,
+  switchAnswerKeySystem,
   type AnswerKeyPayload,
   type GradingResult,
 } from "@/lib/rawAnswers";
@@ -21,6 +22,7 @@ import {
   fileToAttachment,
 } from "@/lib/gradingExport";
 import {
+  bulkExams,
   createExam,
   createClass,
   deleteClass,
@@ -29,8 +31,11 @@ import {
   downloadExamRawFile,
   fetchExamFile,
   fetchExamRawFile,
+  getAppSettings,
   listClasses,
   listExams,
+  restoreClass,
+  saveAppSettings,
   updateClass,
   updateExam,
   CLASS_COLORS,
@@ -40,6 +45,13 @@ import {
 } from "@/lib/store";
 import Link from "next/link";
 import { CHANGELOG, LATEST } from "@/lib/changelog";
+import {
+  CSAT_SYSTEM_LABEL,
+  DEFAULT_APP_SETTINGS,
+  resolveSystem,
+  type AppSettings,
+  type CsatSystem,
+} from "@/lib/csat";
 import ReportView from "./ReportView";
 import AnswerKeyGrid from "./AnswerKeyGrid";
 import EmailButton from "./EmailButton";
@@ -79,12 +91,21 @@ function fmtDate(ts: number): string {
   return `${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+function examIsLegacy(ex: SavedExam): boolean {
+  return ex.sourceType === "raw" && ex.answerKey
+    ? resolveSystem(ex.answerKey) === "legacy"
+    : resolveSystem(ex.settings) === "legacy";
+}
+
 export default function Home() {
   const [mode, setMode] = useState<Mode>("graded");
   const [examName, setExamName] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [rawFile, setRawFile] = useState<File | null>(null);
-  const [answerKey, setAnswerKey] = useState<AnswerKeyPayload>(() => buildDefaultAnswerKey(30, 23));
+  const [system, setSystem] = useState<CsatSystem>("2028");
+  const [appSettings, setAppSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
+  const [showSettings, setShowSettings] = useState(false);
+  const [answerKey, setAnswerKey] = useState<AnswerKeyPayload>(() => buildDefaultAnswerKey(30, 23, "2028"));
   const [templateName, setTemplateName] = useState("");
   const [gradingResult, setGradingResult] = useState<GradingResult | null>(null);
   const [gradedFormat, setGradedFormat] = useState<"xls" | "csv">("xls");
@@ -105,7 +126,10 @@ export default function Home() {
 
   // 저장된 시험 관리
   const [exams, setExams] = useState<SavedExam[]>([]);
+  const [archived, setArchived] = useState<SavedExam[]>([]);
   const [examsLoading, setExamsLoading] = useState(true);
+  const [listView, setListView] = useState<"active" | "archived">("active");
+  const [checked, setChecked] = useState<Set<string>>(new Set());
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const reportRef = useRef<HTMLDivElement>(null);
@@ -117,17 +141,102 @@ export default function Home() {
   useEffect(() => {
     refreshExams();
     refreshClasses();
+    getAppSettings()
+      .then(setAppSettings)
+      .catch(() => {});
   }, []);
 
   async function refreshExams() {
     try {
-      setExams(await listExams());
+      const [active, arch] = await Promise.all([listExams(), listExams({ archived: true })]);
+      setExams(active);
+      setArchived(arch);
+      // 목록에서 사라진 항목은 체크 해제
+      const ids = new Set([...active, ...arch].map((e) => e.id));
+      setChecked((s) => new Set(Array.from(s).filter((id) => ids.has(id))));
     } catch {
       /* 목록 조회 실패는 무시 */
     } finally {
       setExamsLoading(false);
     }
   }
+
+  const listed = listView === "active" ? exams : archived;
+  const allChecked = listed.length > 0 && listed.every((e) => checked.has(e.id));
+  const checkedIds = listed.filter((e) => checked.has(e.id)).map((e) => e.id);
+
+  function toggleChecked(id: string) {
+    setChecked((s) => {
+      const next = new Set(s);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleAllChecked() {
+    setChecked(allChecked ? new Set() : new Set(listed.map((e) => e.id)));
+  }
+
+  function switchListView(v: "active" | "archived") {
+    setListView(v);
+    setChecked(new Set());
+  }
+
+  async function handleBulk(action: "archive" | "restore" | "delete") {
+    const ids = checkedIds;
+    if (!ids.length) return;
+    if (
+      action === "delete" &&
+      !window.confirm(`선택한 시험 ${ids.length}개를 영구 삭제할까요? 되돌릴 수 없습니다.`)
+    )
+      return;
+    setError("");
+    setNotice("");
+    try {
+      const { count, restoredClasses } = await bulkExams(action, ids);
+      // 편집 중이던 시험을 보관하면 폼은 '새 시험' 상태로 돌린다(덮어쓰기 방지)
+      if (action !== "restore" && currentId && ids.includes(currentId)) setCurrentId(null);
+      setChecked(new Set());
+      await Promise.all([refreshExams(), restoredClasses.length ? refreshClasses() : null]);
+      if (action === "archive") setNotice(`${count}개 시험을 보관했습니다.`);
+      else if (action === "delete") setNotice(`${count}개 시험을 영구 삭제했습니다.`);
+      else
+        setNotice(
+          `${count}개 시험을 복원했습니다.` +
+            (restoredClasses.length ? ` 삭제됐던 반(${restoredClasses.join(", ")})도 함께 복원했습니다.` : "")
+        );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "처리 중 오류가 발생했습니다.");
+    }
+  }
+
+  // 체제 변경: 학생답안 모드의 정답표도 새 체제의 표준 유형·배점으로 바꾼다(입력한 정답은 유지)
+  function changeSystem(next: CsatSystem) {
+    setSystem(next);
+    setAnswerKey((k) => (resolveSystem(k) === next ? k : switchAnswerKeySystem(k, next)));
+  }
+
+  // 템플릿을 불러오면 템플릿의 체제를 폼에도 반영한다
+  function handleAnswerKeyChange(k: AnswerKeyPayload) {
+    const s = resolveSystem(k);
+    setAnswerKey({ ...k, system: s });
+    if (s !== system) setSystem(s);
+  }
+
+  async function updateAppSettings(patch: Partial<AppSettings>) {
+    const prev = appSettings;
+    setAppSettings({ ...prev, ...patch });
+    try {
+      setAppSettings(await saveAppSettings(patch));
+    } catch (e) {
+      setAppSettings(prev);
+      throw e;
+    }
+  }
+
+  // 체제 선택은 구 체제 기능을 켰거나, 지금 폼이 구 체제(예전 시험을 불러온 경우)일 때만 보여준다
+  const showSystemPicker = appSettings.legacyElective || system === "legacy";
 
   async function refreshClasses() {
     try {
@@ -150,7 +259,7 @@ export default function Home() {
   }
 
   function currentSettings(): ExamSettings {
-    return { cutoff, lowThreshold, electiveStart, selected };
+    return { cutoff, lowThreshold, electiveStart, selected, system };
   }
 
   function buildReport(parsedSource: File, name: string) {
@@ -163,6 +272,7 @@ export default function Home() {
         selected,
         lowAccuracyThreshold: Number(lowThreshold),
         electiveStart: parseElectiveStart(electiveStart),
+        legacy: system === "legacy",
       });
       if (rep.count === 0)
         throw new Error("분석 대상 인원이 0명입니다. 허수 제거 기준을 확인하세요.");
@@ -182,6 +292,7 @@ export default function Home() {
       selected,
       lowAccuracyThreshold: Number(lowThreshold),
       electiveStart: answerKey.electiveStart,
+      legacy: resolveSystem(answerKey) === "legacy",
     });
     if (rep.count === 0)
       throw new Error("분석 대상 인원이 0명입니다. 허수 제거 기준을 확인하세요.");
@@ -243,6 +354,7 @@ export default function Home() {
           lowThreshold,
           electiveStart: String(answerKey.electiveStart),
           selected,
+          system: resolveSystem(answerKey),
         };
         if (currentExam) {
           await updateExam(currentExam.id, {
@@ -314,11 +426,16 @@ export default function Home() {
       setClassId(exam.classId ?? null);
       setSelected(exam.settings.selected);
       setCurrentId(exam.id);
+      const examSystem =
+        exam.sourceType === "raw" && exam.answerKey
+          ? resolveSystem(exam.answerKey)
+          : resolveSystem(exam.settings);
+      setSystem(examSystem);
 
       if (exam.sourceType === "raw" && exam.answerKey) {
         setMode("raw");
         setFile(null);
-        setAnswerKey(exam.answerKey);
+        setAnswerKey({ ...exam.answerKey, system: examSystem });
         setTemplateName(exam.name);
         const rf = await fetchExamRawFile(exam);
         setRawFile(rf);
@@ -336,6 +453,7 @@ export default function Home() {
           selected: exam.settings.selected,
           lowAccuracyThreshold: Number(exam.settings.lowThreshold) || 0,
           electiveStart: exam.answerKey.electiveStart,
+          legacy: examSystem === "legacy",
         });
         setReport(rep.count === 0 ? null : rep);
         if (rep.count === 0) setError("분석 대상 인원이 0명입니다. 허수 제거 기준을 확인하세요.");
@@ -360,6 +478,7 @@ export default function Home() {
         selected: exam.settings.selected,
         lowAccuracyThreshold: Number(exam.settings.lowThreshold) || 0,
         electiveStart: parseElectiveStart(exam.settings.electiveStart ?? "23"),
+        legacy: examSystem === "legacy",
       });
       setReport(rep.count === 0 ? null : rep);
       if (rep.count === 0) setError("분석 대상 인원이 0명입니다. 허수 제거 기준을 확인하세요.");
@@ -425,7 +544,8 @@ export default function Home() {
     setFile(null);
     setMode("graded");
     setRawFile(null);
-    setAnswerKey(buildDefaultAnswerKey(30, 23));
+    setSystem("2028");
+    setAnswerKey(buildDefaultAnswerKey(30, 23, "2028"));
     setTemplateName("");
     setGradingResult(null);
     setCutoff("50");
@@ -463,6 +583,9 @@ export default function Home() {
           <button className="banner-btn" onClick={() => setShowChangelog(true)}>
             패치 노트
           </button>
+          <button className="banner-btn" onClick={() => setShowSettings(true)}>
+            설정
+          </button>
           <button className="banner-btn ghost" onClick={handleLogout}>
             로그아웃
           </button>
@@ -474,6 +597,13 @@ export default function Home() {
       </Link>
 
       {showChangelog && <ChangelogModal onClose={() => setShowChangelog(false)} />}
+      {showSettings && (
+        <SettingsModal
+          settings={appSettings}
+          onChange={updateAppSettings}
+          onClose={() => setShowSettings(false)}
+        />
+      )}
       {showClasses && (
         <ClassesModal
           classes={classes}
@@ -485,11 +615,7 @@ export default function Home() {
         />
       )}
 
-      <h1>OMR 통계 생성기</h1>
-      <p className="sub">
-        OMR 채점결과 파일을 올리면 시험 통계 자료를 한 페이지짜리 xlsx · pdf로 생성합니다.
-        시험을 저장하면 나중에 언제든 통계를 다시 만들고 원본 파일도 내려받을 수 있습니다.
-      </p>
+      <h1 className="page-title">OMR 통계 생성기</h1>
 
       <input
         ref={replaceInputRef}
@@ -538,6 +664,26 @@ export default function Home() {
               placeholder="예: 2026 1학기 중간고사 수학"
             />
           </div>
+
+          {showSystemPicker && (
+            <div className="field">
+              <label className="lab">수능 체제</label>
+              <select
+                className="class-select"
+                value={system}
+                onChange={(e) => changeSystem(e.target.value as CsatSystem)}
+              >
+                <option value="2028">{CSAT_SYSTEM_LABEL["2028"]}</option>
+                <option value="legacy">{CSAT_SYSTEM_LABEL.legacy}</option>
+              </select>
+              {system === "legacy" && !appSettings.legacyElective && (
+                <p className="hint">
+                  구 체제로 저장된 시험이라 선택과목을 나눠 계산합니다. 2028 수능으로 바꾸면 선택과목
+                  구분 없이 계산합니다.
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="field">
             <label className="lab">반 (선택)</label>
@@ -597,7 +743,7 @@ export default function Home() {
                 <label className="lab">문항별 배점 · 정답</label>
                 <AnswerKeyGrid
                   value={answerKey}
-                  onChange={setAnswerKey}
+                  onChange={handleAnswerKeyChange}
                   templateName={templateName}
                   onTemplateNameChange={setTemplateName}
                 />
@@ -616,7 +762,7 @@ export default function Home() {
             <p className="hint">입력한 점수 이하의 응시자를 통계에서 제외합니다.</p>
           </div>
 
-          {mode === "graded" && (
+          {mode === "graded" && system === "legacy" && (
             <div className="field">
               <label className="lab">선택과목 시작 문항 번호 (선택)</label>
               <input
@@ -784,57 +930,132 @@ export default function Home() {
           )}
 
           <div className="saved">
-            <div className="saved-head">
-              <h3>저장된 시험</h3>
-              {!examsLoading && <span className="saved-count">{exams.length}개</span>}
+            <div className="saved-tabs">
+              <button
+                type="button"
+                className={listView === "active" ? "saved-tab active" : "saved-tab"}
+                onClick={() => switchListView("active")}
+              >
+                저장된 시험 <span className="saved-count">{examsLoading ? "" : exams.length}</span>
+              </button>
+              <button
+                type="button"
+                className={listView === "archived" ? "saved-tab active" : "saved-tab"}
+                onClick={() => switchListView("archived")}
+              >
+                보관함 <span className="saved-count">{examsLoading ? "" : archived.length}</span>
+              </button>
             </div>
+
+            {!examsLoading && listed.length > 0 && (
+              <div className="bulk-bar">
+                <label className="check">
+                  <input type="checkbox" checked={allChecked} onChange={toggleAllChecked} />
+                  전체 선택
+                </label>
+                <span className="bulk-count">{checkedIds.length ? `${checkedIds.length}개 선택` : ""}</span>
+                {listView === "active" ? (
+                  <button
+                    type="button"
+                    className="btn-mini"
+                    disabled={!checkedIds.length}
+                    onClick={() => handleBulk("archive")}
+                  >
+                    보관
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="btn-mini"
+                      disabled={!checkedIds.length}
+                      onClick={() => handleBulk("restore")}
+                    >
+                      복원
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-mini danger"
+                      disabled={!checkedIds.length}
+                      onClick={() => handleBulk("delete")}
+                    >
+                      영구 삭제
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+
             {examsLoading ? (
               <div className="saved-loading">
                 <span className="spinner" /> 불러오는 중...
               </div>
-            ) : exams.length === 0 ? (
+            ) : listed.length === 0 ? (
               <p className="saved-empty">
-                아직 저장된 시험이 없습니다. 왼쪽에서 시험을 입력하고 <b>시험 저장</b>을 누르세요.
+                {listView === "active" ? (
+                  <>
+                    저장된 시험이 없습니다. 왼쪽에서 시험을 입력하고 <b>시험 저장</b>을 누르세요.
+                  </>
+                ) : (
+                  "보관한 시험이 없습니다."
+                )}
               </p>
             ) : (
               <ul className="exam-list">
-                {exams.map((ex) => (
+                {listed.map((ex) => (
                   <li key={ex.id} className={ex.id === currentId ? "exam-item active" : "exam-item"}>
-                    <div className="exam-info">
-                      <span className="exam-name">
-                        {ex.class && (
-                          <span
-                            className="class-badge"
-                            style={{ background: ex.class.color }}
-                          >
-                            {ex.class.name}
-                          </span>
+                    <input
+                      type="checkbox"
+                      className="exam-check"
+                      checked={checked.has(ex.id)}
+                      onChange={() => toggleChecked(ex.id)}
+                      aria-label={`${ex.name} 선택`}
+                    />
+                    <div className="exam-body">
+                      <div className="exam-info">
+                        <span className="exam-name">
+                          {ex.class && (
+                            <span
+                              className={ex.class.deletedAt ? "class-badge deleted" : "class-badge"}
+                              style={{ background: ex.class.color }}
+                              title={ex.class.deletedAt ? "삭제된 반 (복원하면 함께 복원됩니다)" : undefined}
+                            >
+                              {ex.class.name}
+                            </span>
+                          )}
+                          {ex.sourceType === "raw" && <span className="source-badge">학생답안</span>}
+                          {examIsLegacy(ex) && <span className="source-badge">구 체제</span>}
+                          {ex.name}
+                        </span>
+                        <span className="exam-meta">
+                          {ex.fileName} · {listView === "archived" && ex.archivedAt ? `보관 ${fmtDate(ex.archivedAt)}` : `수정 ${fmtDate(ex.updatedAt)}`}
+                        </span>
+                        {ex.note && <span className="exam-note">{ex.note}</span>}
+                      </div>
+                      <div className="exam-actions">
+                        {listView === "active" && (
+                          <>
+                            <button onClick={() => handleLoad(ex)} disabled={busy}>
+                              불러오기
+                            </button>
+                            <button onClick={() => handleRename(ex)}>이름변경</button>
+                            {ex.sourceType !== "raw" && (
+                              <button onClick={() => startReplace(ex.id)}>파일교체</button>
+                            )}
+                          </>
                         )}
-                        {ex.sourceType === "raw" && <span className="source-badge">학생답안</span>}
-                        {ex.name}
-                      </span>
-                      <span className="exam-meta">
-                        {ex.fileName} · 수정 {fmtDate(ex.updatedAt)}
-                      </span>
-                      {ex.note && <span className="exam-note">{ex.note}</span>}
-                    </div>
-                    <div className="exam-actions">
-                      <button onClick={() => handleLoad(ex)} disabled={busy}>
-                        불러오기
-                      </button>
-                      <button onClick={() => handleRename(ex)}>이름변경</button>
-                      {ex.sourceType !== "raw" && (
-                        <button onClick={() => startReplace(ex.id)}>파일교체</button>
-                      )}
-                      <button onClick={() => downloadExamFile(ex)}>
-                        {ex.sourceType === "raw" ? "채점결과 파일" : "채점결과 원본"}
-                      </button>
-                      {ex.sourceType === "raw" && (
-                        <button onClick={() => downloadExamRawFile(ex)}>학생답안 원본</button>
-                      )}
-                      <button className="danger" onClick={() => handleDelete(ex)}>
-                        삭제
-                      </button>
+                        <button onClick={() => downloadExamFile(ex)}>
+                          {ex.sourceType === "raw" ? "채점결과 파일" : "채점결과 원본"}
+                        </button>
+                        {ex.sourceType === "raw" && (
+                          <button onClick={() => downloadExamRawFile(ex)}>학생답안 원본</button>
+                        )}
+                        {listView === "active" && (
+                          <button className="danger" onClick={() => handleDelete(ex)}>
+                            삭제
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </li>
                 ))}
@@ -878,6 +1099,54 @@ function ChangelogModal({ onClose }: { onClose: () => void }) {
   );
 }
 
+function SettingsModal({
+  settings,
+  onChange,
+  onClose,
+}: {
+  settings: AppSettings;
+  onChange: (patch: Partial<AppSettings>) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [err, setErr] = useState("");
+
+  async function toggleLegacy() {
+    setErr("");
+    try {
+      await onChange({ legacyElective: !settings.legacyElective });
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "설정 저장 실패");
+    }
+  }
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h2>설정</h2>
+          <button className="modal-close" onClick={onClose} aria-label="닫기">
+            ×
+          </button>
+        </div>
+        <div className="modal-body">
+          <div className="setting-row">
+            <label className="check">
+              <input type="checkbox" checked={settings.legacyElective} onChange={toggleLegacy} />
+              구 수능 선택과목 체제 사용
+            </label>
+            <p className="hint">
+              2028학년도 수능부터는 선택과목 없이 대수·미적분Ⅰ·확률과 통계 공통 30문항으로 출제됩니다.
+              켜면 시험마다 &lsquo;수능 체제&rsquo;를 골라 예전처럼 확통·미적·기하를 나눠 채점·통계를 낼 수
+              있습니다. 이미 구 체제로 저장한 시험은 이 설정과 상관없이 구 체제로 계산됩니다.
+            </p>
+          </div>
+          {err && <div className="error">{err}</div>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function ClassesModal({
   classes,
   onClose,
@@ -890,6 +1159,23 @@ function ClassesModal({
   const [name, setName] = useState("");
   const [color, setColor] = useState(CLASS_COLORS[0]);
   const [err, setErr] = useState("");
+  const [deleted, setDeleted] = useState<ClassGroup[]>([]);
+
+  useEffect(() => {
+    listClasses({ deleted: true })
+      .then(setDeleted)
+      .catch(() => {});
+  }, [classes]);
+
+  async function restore(c: ClassGroup) {
+    setErr("");
+    try {
+      await restoreClass(c.id);
+      await onChanged();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "복원 실패");
+    }
+  }
 
   async function add() {
     setErr("");
@@ -916,7 +1202,12 @@ function ClassesModal({
   }
 
   async function remove(c: ClassGroup) {
-    if (!window.confirm(`"${c.name}" 반을 삭제할까요? 이 반의 시험들은 '반 없음'이 됩니다.`)) return;
+    if (
+      !window.confirm(
+        `"${c.name}" 반을 삭제할까요?\n저장된 시험은 '반 없음'이 되고, 보관함의 시험은 반 정보가 유지되어 복원할 때 이 반도 함께 되살아납니다.`
+      )
+    )
+      return;
     await deleteClass(c.id);
     await onChanged();
   }
@@ -984,6 +1275,24 @@ function ClassesModal({
                 </li>
               ))}
             </ul>
+          )}
+
+          {deleted.length > 0 && (
+            <div className="class-deleted">
+              <div className="class-deleted-title">삭제된 반</div>
+              <ul className="class-list">
+                {deleted.map((c) => (
+                  <li key={c.id} className="class-item">
+                    <span className="class-badge deleted" style={{ background: c.color }}>
+                      {c.name}
+                    </span>
+                    <div className="class-item-actions">
+                      <button onClick={() => restore(c)}>복원</button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
         </div>
       </div>

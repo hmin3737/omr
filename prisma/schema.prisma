@@ -25,18 +25,30 @@ model Exam {
   rawFileType  String?
   rawFileData  Bytes? // raw 모드일 때 업로드한 학생답안 원본
   answerKey    Json? // raw 모드일 때 채점에 사용한 AnswerKeyPayload 스냅샷
+  archivedAt   DateTime? // 보관 처리 시각. 값이 있으면 메인 목록에서 숨기고 보관함에만 표시
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
   @@index([updatedAt])
+  @@index([archivedAt])
 }
 
 model ClassGroup {
   id        String   @id @default(cuid())
   name      String
-  color     String   @default("#2a78d6")
-  createdAt DateTime @default(now())
+  color     String    @default("#2a78d6")
+  // 반 삭제는 소프트 삭제: 보관된 시험이 반 정보를 잃지 않도록 행은 남겨 두고,
+  // 보관된 시험을 복원할 때 그 반도 함께 되살린다.
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
   exams     Exam[]
+}
+
+// 앱 전역 설정 (key → JSON 값). 예: "general" → { legacyElective: boolean }
+model AppSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @default(now()) @updatedAt
 }
 
 model AnswerKeyTemplate {

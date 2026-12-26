@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { resolveSystem } from "@/lib/csat";
 import {
+  isElectiveQuestion,
   resizeAnswerKey,
   type AnswerKeyPayload,
   type Elective,
@@ -39,6 +41,7 @@ export default function AnswerKeyGrid({
       .catch(() => {});
   }, []);
 
+  const legacy = resolveSystem(value) === "legacy";
   const totalPoints = useMemo(
     () => value.questions.reduce((sum, q) => sum + (Number(q.points) || 0), 0),
     [value.questions]
@@ -62,7 +65,7 @@ export default function AnswerKeyGrid({
     const targetNumber = number + (e.key === "ArrowDown" ? 1 : -1);
     const target = value.questions.find((q) => q.number === targetNumber);
     if (!target) return;
-    const targetCol: "c" | Elective = targetNumber < value.electiveStart ? "c" : col === "c" ? 1 : col;
+    const targetCol: "c" | Elective = !isElectiveQuestion(value, targetNumber) ? "c" : col === "c" ? 1 : col;
     const el = document.getElementById(`answer-${targetNumber}-${targetCol}`) as HTMLInputElement | null;
     el?.focus();
     el?.select();
@@ -120,15 +123,17 @@ export default function AnswerKeyGrid({
             onChange={(e) => updateConfig(Number(e.target.value) || 1, value.electiveStart)}
           />
         </label>
-        <label className="field-inline">
-          선택과목 시작 번호
-          <input
-            type="number"
-            min={1}
-            value={value.electiveStart}
-            onChange={(e) => updateConfig(value.questionCount, Number(e.target.value) || 1)}
-          />
-        </label>
+        {legacy && (
+          <label className="field-inline">
+            선택과목 시작 번호
+            <input
+              type="number"
+              min={1}
+              value={value.electiveStart}
+              onChange={(e) => updateConfig(value.questionCount, Number(e.target.value) || 1)}
+            />
+          </label>
+        )}
         <span className={totalPoints === 100 ? "points-ok" : "points-warn"}>배점 합계 {totalPoints}점</span>
       </div>
 
@@ -200,7 +205,7 @@ export default function AnswerKeyGrid({
                   />
                 </td>
                 <td>
-                  {q.number < value.electiveStart ? (
+                  {!isElectiveQuestion(value, q.number) ? (
                     <input
                       type="text"
                       id={`answer-${q.number}-c`}

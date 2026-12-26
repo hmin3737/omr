@@ -9,11 +9,12 @@ export const EXAM_META_SELECT = {
   settings: true,
   note: true,
   classId: true,
-  class: { select: { id: true, name: true, color: true } },
+  class: { select: { id: true, name: true, color: true, deletedAt: true } },
   sourceType: true,
   rawFileName: true,
   rawFileType: true,
   answerKey: true,
+  archivedAt: true,
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.ExamSelect;

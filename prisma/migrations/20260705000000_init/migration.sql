@@ -99,3 +99,19 @@ FROM (VALUES
     ('버거·샌드위치', 11), ('샐러드·건강식', 12), ('기타', 13)
 ) AS d(name, ord)
 WHERE NOT EXISTS (SELECT 1 FROM "FoodCategory");
+
+-- 시험 보관(archive): 값이 있으면 메인 목록에서 숨김
+ALTER TABLE "Exam" ADD COLUMN IF NOT EXISTS "archivedAt" TIMESTAMP(3);
+CREATE INDEX IF NOT EXISTS "Exam_archivedAt_idx" ON "Exam"("archivedAt");
+
+-- 반 소프트 삭제: 보관된 시험의 반 정보를 보존하고 복원 시 되살린다
+ALTER TABLE "ClassGroup" ADD COLUMN IF NOT EXISTS "deletedAt" TIMESTAMP(3);
+
+-- 앱 전역 설정 (구 수능 선택과목 체제 사용 여부 등)
+CREATE TABLE IF NOT EXISTS "AppSetting" (
+    "key" TEXT NOT NULL,
+    "value" JSONB NOT NULL,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "AppSetting_pkey" PRIMARY KEY ("key")
+);

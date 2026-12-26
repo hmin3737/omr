@@ -5,7 +5,8 @@
 //   - 백분위    = (본인보다 낮은 점수 인원 + 동점자 수 ÷ 2) / 전체 인원 × 100
 //   - 등급      = 상위 누적비율 컷(4/11/23/40/60/77/89/96/100%) 기준, 동점자는 상위 등급으로 처리
 //
-// 수학 시험의 선택과목: 1=확률과 통계, 2=미적분, 3=기하.
+// 2028 체제(기본): 선택과목 없이 전체를 한 집단으로 계산한다.
+// 구 체제(legacy=true)일 때만 선택과목(1=확률과 통계, 2=미적분, 3=기하)을 구분하며,
 // 미적분 외 응시자가 한 명이라도 있으면 선택과목별로 통계를 분리(break down)한다.
 //
 // 모든 통계는 "점수가 산출된(미응시·미채점 제외) 응시자"만을 대상으로 한다.
@@ -68,6 +69,8 @@ export interface ElectiveStat {
   perfectNames: string[]; // 100점 학생 이름
   maxScore: number;
   maxScoreCount: number;
+  top30Mean: number;
+  top30N: number;
 }
 
 export type StatKey =
@@ -84,8 +87,10 @@ export interface StatOptions {
   cutoff: number | null; // 허수 제거 기준(이 점수 이하 제거). null이면 미적용
   selected: Record<StatKey, boolean>;
   lowAccuracyThreshold: number; // 정답률(%) 이 값 미만이면 "정답률 낮은 문제"
-  /** 이 번호 이상의 문항을 선택과목 문항으로 취급(선택과목 이름 접두). null이면 미적용 */
+  /** 이 번호 이상의 문항을 선택과목 문항으로 취급(선택과목 이름 접두). null이면 미적용. 구 체제에서만 사용 */
   electiveStart: number | null;
+  /** 구 수능(선택과목) 체제로 계산할지. false(2028 체제)면 선택과목 정보를 무시한다 */
+  legacy: boolean;
 }
 
 export interface StatReport {
@@ -163,16 +168,21 @@ export function computeReport(parsed: ParsedResult, options: StatOptions): StatR
   const overall = basicStats(scores);
   const count = overall.count;
 
-  // 선택과목 break down 여부: 미적분(2) 외 응시자가 한 명이라도 있으면 적용
-  const electivesPresent = Array.from(
-    new Set(kept.map((s) => s.elective).filter((e): e is number => e === 1 || e === 2 || e === 3))
-  ).sort((a, b) => a - b);
+  // 선택과목 break down 여부(구 체제만): 미적분(2) 외 응시자가 한 명이라도 있으면 적용
+  const electivesPresent = options.legacy
+    ? Array.from(
+        new Set(kept.map((s) => s.elective).filter((e): e is number => e === 1 || e === 2 || e === 3))
+      ).sort((a, b) => a - b)
+    : [];
+  const electiveStart = options.legacy ? options.electiveStart : null;
   const breakdown = electivesPresent.some((e) => e !== 2);
 
   const electiveStats: ElectiveStat[] = breakdown
     ? electivesPresent.map((e) => {
         const members = kept.filter((s) => s.elective === e);
-        const b = basicStats(members.map((s) => s.score as number));
+        const memberScores = members.map((s) => s.score as number);
+        const b = basicStats(memberScores);
+        const t = top30(memberScores);
         return {
           elective: e,
           short: ELECTIVE_SHORT[e],
@@ -183,6 +193,8 @@ export function computeReport(parsed: ParsedResult, options: StatOptions): StatR
           perfectNames: members.filter((s) => s.score === 100).map((s) => s.name),
           maxScore: round2(b.maxScore),
           maxScoreCount: b.maxScoreCount,
+          top30Mean: round2(t.mean),
+          top30N: t.n,
         };
       })
     : [];
@@ -193,11 +205,7 @@ export function computeReport(parsed: ParsedResult, options: StatOptions): StatR
     .filter((s) => s.score === overall.maxScore)
     .map((s) => s.name);
 
-  // 상위 30% 평균: 점수 내림차순 정렬 후 상위 30% 인원(반올림)
-  const sortedDesc = [...scores].sort((a, b) => b - a);
-  const top30N = Math.round(count * 0.3);
-  const top30Slice = sortedDesc.slice(0, top30N);
-  const top30Mean = top30N ? top30Slice.reduce((a, b) => a + b, 0) / top30N : 0;
+  const { mean: top30Mean, n: top30N } = top30(scores);
 
   // 환산표: 시험에 존재하는 각 원점수 → 표준점수/백분위/등급
   const conversion = buildConversion(scores, overall.mean, overall.stdev);
@@ -208,7 +216,7 @@ export function computeReport(parsed: ParsedResult, options: StatOptions): StatR
     parsed.questionLabels,
     electivesPresent,
     breakdown,
-    options.electiveStart
+    electiveStart
   );
   const lowAccuracy = allAccuracy
     .filter((q) => q.correctRate < options.lowAccuracyThreshold)
@@ -236,6 +244,13 @@ export function computeReport(parsed: ParsedResult, options: StatOptions): StatR
     electiveStats,
     options,
   };
+}
+
+/** 상위 30% 평균: 점수 내림차순 정렬 후 상위 30% 인원(반올림) */
+function top30(scores: number[]): { mean: number; n: number } {
+  const n = Math.round(scores.length * 0.3);
+  const slice = [...scores].sort((a, b) => b - a).slice(0, n);
+  return { mean: n ? slice.reduce((a, b) => a + b, 0) / n : 0, n };
 }
 
 function buildConversion(scores: number[], mean: number, stdev: number): ConversionRow[] {

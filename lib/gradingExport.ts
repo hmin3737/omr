@@ -4,7 +4,8 @@
 import * as XLSX from "xlsx";
 import { ELECTIVE_LONG } from "./stats";
 import { sanitize } from "./export";
-import { questionLabel, type Elective, type GradingResult } from "./rawAnswers";
+import { isElectiveQuestion, questionLabel, type Elective, type GradingResult } from "./rawAnswers";
+import { resolveSystem } from "./csat";
 
 type Cell = string | number;
 
@@ -29,7 +30,9 @@ export function buildGradedResultAoa(result: GradingResult): Cell[][] {
       rows.push([s.name, s.id, " ", "", ...result.key.questions.map(() => "")]);
       continue;
     }
-    const row: Cell[] = [s.name, s.id, s.elective ?? "", s.score];
+    // 2028 체제는 선택과목이 없으므로 '선택' 칸을 비워 둔다 (열 구조는 기존 OMR 파일과 동일하게 유지)
+    const elective = resolveSystem(result.key) === "legacy" ? s.elective ?? "" : "";
+    const row: Cell[] = [s.name, s.id, elective, s.score];
     for (const p of s.perQuestion) {
       row.push(p.correct ? "O" : p.answered ? maybeNumber(p.rawAnswer) : "   ");
     }
@@ -60,14 +63,22 @@ export function buildQuestionAnalysisAoa(result: GradingResult): Cell[][] {
   ];
   const rows: Cell[][] = [header];
 
-  for (const e of OPTIONS) {
-    const group = result.students.filter((s) => s.elective === e && s.score !== null);
+  // 2028 체제: 전체 응시자를 한 그룹('공통')으로 분석. 구 체제: 선택과목별로 분석.
+  const legacy = resolveSystem(result.key) === "legacy";
+  const groups: { label: string; elective: Elective | null }[] = legacy
+    ? OPTIONS.map((e) => ({ label: ELECTIVE_LONG[e], elective: e }))
+    : [{ label: "공통", elective: null }];
+
+  for (const { label, elective: e } of groups) {
+    const group = result.students.filter(
+      (s) => s.score !== null && (e === null || s.elective === e)
+    );
     const total = group.length;
 
     result.key.questions.forEach((q, i) => {
-      const keyAnswer = q.number < result.key.electiveStart ? q.answer : q.answers[e];
+      const keyAnswer = e !== null && isElectiveQuestion(result.key, q.number) ? q.answers[e] : q.answer;
       const row: Cell[] = [
-        ELECTIVE_LONG[e],
+        label,
         questionLabel(q),
         maybeNumber(keyAnswer || ""),
         q.points,

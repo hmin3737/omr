@@ -4,18 +4,23 @@
 
 import type { StatKey } from "./stats";
 import type { AnswerKeyPayload } from "./rawAnswers";
+import type { AppSettings, CsatSystem } from "./csat";
 
 export interface ExamSettings {
   cutoff: string;
   lowThreshold: string;
   electiveStart: string;
   selected: Record<StatKey, boolean>;
+  /** 수능 체제. 없으면(개편 이전에 저장한 시험) 구 체제로 본다 */
+  system?: CsatSystem;
 }
 
 export interface ClassGroup {
   id: string;
   name: string;
   color: string;
+  /** 소프트 삭제된 반이면 삭제 시각(ISO) */
+  deletedAt?: string | null;
 }
 
 export type ExamSourceType = "graded" | "raw";
@@ -34,6 +39,7 @@ export interface SavedExam {
   rawFileName: string | null;
   rawFileType: string | null;
   answerKey: AnswerKeyPayload | null;
+  archivedAt: number | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -51,6 +57,7 @@ interface RawExam {
   rawFileName?: string | null;
   rawFileType?: string | null;
   answerKey?: AnswerKeyPayload | null;
+  archivedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -65,6 +72,7 @@ function normalize(e: RawExam): SavedExam {
     rawFileName: e.rawFileName ?? null,
     rawFileType: e.rawFileType ?? null,
     answerKey: e.answerKey ?? null,
+    archivedAt: e.archivedAt ? new Date(e.archivedAt).getTime() : null,
     createdAt: new Date(e.createdAt).getTime(),
     updatedAt: new Date(e.updatedAt).getTime(),
   };
@@ -80,12 +88,45 @@ async function readError(res: Response): Promise<string> {
   return `요청 실패 (${res.status})`;
 }
 
-/** 저장된 시험 목록 (최근 수정순) */
-export async function listExams(): Promise<SavedExam[]> {
-  const res = await fetch("/api/exams", { cache: "no-store" });
+/** 저장된 시험 목록. 기본은 보관되지 않은 시험(최근 수정순), archived=true 면 보관함 */
+export async function listExams(opts: { archived?: boolean } = {}): Promise<SavedExam[]> {
+  const res = await fetch(opts.archived ? "/api/exams?archived=1" : "/api/exams", { cache: "no-store" });
   if (!res.ok) throw new Error(await readError(res));
   const data: RawExam[] = await res.json();
   return data.map(normalize);
+}
+
+export type BulkAction = "archive" | "restore" | "delete";
+
+/** 여러 시험 보관 / 복원 / 영구 삭제(보관함에 있는 것만). 복원 때 함께 되살린 반 이름을 돌려준다. */
+export async function bulkExams(
+  action: BulkAction,
+  ids: string[]
+): Promise<{ count: number; restoredClasses: string[] }> {
+  const res = await fetch("/api/exams/bulk", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, ids }),
+  });
+  if (!res.ok) throw new Error(await readError(res));
+  return res.json();
+}
+
+/** 앱 전역 설정 */
+export async function getAppSettings(): Promise<AppSettings> {
+  const res = await fetch("/api/settings", { cache: "no-store" });
+  if (!res.ok) throw new Error(await readError(res));
+  return res.json();
+}
+
+export async function saveAppSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
+  const res = await fetch("/api/settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) throw new Error(await readError(res));
+  return res.json();
 }
 
 export interface RawExamInput {
@@ -147,9 +188,20 @@ export async function updateExam(
   return normalize(await res.json());
 }
 
-/** 반 목록 */
-export async function listClasses(): Promise<ClassGroup[]> {
-  const res = await fetch("/api/classes", { cache: "no-store" });
+/** 반 목록 (deleted=true 면 삭제된 반) */
+export async function listClasses(opts: { deleted?: boolean } = {}): Promise<ClassGroup[]> {
+  const res = await fetch(opts.deleted ? "/api/classes?deleted=1" : "/api/classes", { cache: "no-store" });
+  if (!res.ok) throw new Error(await readError(res));
+  return res.json();
+}
+
+/** 삭제된 반 되살리기 */
+export async function restoreClass(id: string): Promise<ClassGroup> {
+  const res = await fetch(`/api/classes/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ restore: true }),
+  });
   if (!res.ok) throw new Error(await readError(res));
   return res.json();
 }

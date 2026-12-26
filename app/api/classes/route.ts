@@ -4,10 +4,13 @@ import { prisma } from "@/lib/prisma";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+// 기본은 사용 중인 반만. ?deleted=1 이면 삭제(소프트 삭제)된 반 목록.
+export async function GET(req: Request) {
+  const deleted = new URL(req.url).searchParams.get("deleted") === "1";
   const classes = await prisma.classGroup.findMany({
-    orderBy: { createdAt: "asc" },
-    select: { id: true, name: true, color: true },
+    where: { deletedAt: deleted ? { not: null } : null },
+    orderBy: deleted ? { deletedAt: "desc" } : { createdAt: "asc" },
+    select: { id: true, name: true, color: true, deletedAt: true },
   });
   return NextResponse.json(classes);
 }

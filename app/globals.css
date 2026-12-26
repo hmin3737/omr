@@ -242,20 +242,58 @@ input[type="radio"] {
 .saved {
   margin-top: 32px;
 }
-.saved-head {
+.saved-tabs {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding-bottom: 8px;
+  gap: 18px;
   border-bottom: 2px solid var(--ink);
 }
-.saved-head h3 {
+.saved-tab {
+  border: none;
+  background: none;
+  padding: 0 0 7px;
+  margin-bottom: -2px;
+  border-bottom: 2px solid transparent;
+  font-family: inherit;
   font-size: 15px;
+  font-weight: 700;
+  color: var(--muted);
+  cursor: pointer;
+}
+.saved-tab:hover {
+  color: var(--text);
+}
+.saved-tab.active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
 }
 .saved-count {
-  color: var(--muted);
   font-family: var(--mono);
   font-size: 12px;
+  font-weight: 500;
+  margin-left: 2px;
+}
+.bulk-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 0 9px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.bulk-bar .check {
+  font-size: 13px;
+}
+.bulk-bar .btn-mini {
+  padding: 4px 12px;
+  font-size: 12px;
+}
+.bulk-count {
+  flex: 1;
+  font-size: 12px;
+}
+.btn-mini.danger:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 .saved-empty {
   color: var(--muted);
@@ -270,14 +308,26 @@ input[type="radio"] {
 .exam-item {
   border-bottom: 1px solid var(--border);
   padding: 13px 0 13px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  align-items: start;
   box-shadow: inset 3px 0 0 transparent;
 }
 .exam-item.active {
   background: var(--accent-soft);
   box-shadow: inset 3px 0 0 var(--accent);
+}
+.exam-check {
+  width: 15px;
+  height: 15px;
+  margin-top: 3px;
+}
+.exam-body {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
 }
 .exam-info {
   display: flex;
@@ -337,12 +387,8 @@ input[type="radio"] {
   font-size: 21px;
   letter-spacing: -0.02em;
   padding-bottom: 10px;
+  margin-bottom: 16px;
   border-bottom: 2px solid var(--ink);
-}
-.report .meta {
-  color: var(--muted);
-  font-size: 12px;
-  margin: 8px 0 22px;
 }
 .section-title {
   font-size: 13px;
@@ -351,25 +397,40 @@ input[type="radio"] {
   padding-bottom: 5px;
   border-bottom: 1px solid var(--ink);
 }
-.kv {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px 24px;
-}
-.kv .row {
-  display: flex;
-  justify-content: space-between;
-  border-bottom: 1px dotted var(--border);
-  padding: 5px 0;
-  font-size: 14px;
-}
-.kv .row span:first-child {
-  color: var(--muted);
-}
-.kv .row span:last-child {
-  font-weight: 600;
+.report-empty {
+  font-size: 13px;
 }
 
+/* 리포트 격자 표 (응시 현황 · 시험 통계 · 명단) */
+table.grid-table th,
+table.grid-table td {
+  padding: 7px 10px;
+}
+table.grid-table td {
+  font-size: 15px;
+  font-weight: 600;
+}
+table.grid-table tbody th {
+  background: var(--head);
+  width: 1%;
+  white-space: nowrap;
+}
+table.meta-table td {
+  font-size: 13px;
+  font-weight: 400;
+}
+table.meta-table td b {
+  font-weight: 700;
+}
+table.names-table {
+  margin-top: 10px;
+}
+table.names-table td {
+  font-size: 13px;
+  font-weight: 400;
+  text-align: left;
+  word-break: keep-all;
+}
 table {
   width: 100%;
   border-collapse: collapse;
@@ -582,34 +643,6 @@ textarea.memo {
   white-space: pre-wrap;
 }
 
-/* ---- 100점 명단 ---- */
-.names {
-  margin-top: 12px;
-  border: 1px dashed var(--border);
-  padding: 10px 12px;
-}
-.names-title {
-  font-size: 12px;
-  font-weight: 700;
-  margin-bottom: 6px;
-}
-.names-row {
-  display: flex;
-  gap: 8px;
-  font-size: 13px;
-  padding: 2px 0;
-}
-.names-tag {
-  flex: 0 0 auto;
-  font-weight: 600;
-  color: var(--accent);
-  min-width: 36px;
-}
-.names-list {
-  font-size: 13px;
-  word-break: break-all;
-}
-
 /* ---- 반 선택 / 관리 ---- */
 .class-row {
   display: flex;
@@ -718,40 +751,6 @@ textarea.memo {
 .class-item-actions button.danger:hover {
   border-color: var(--accent);
   color: var(--accent);
-}
-
-/* ---- 통계 수치 (칸막이 행) ---- */
-.tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 8px;
-}
-.tile {
-  padding: 12px 14px 13px;
-  border-left: 1px solid var(--border);
-}
-.tile:first-child {
-  border-left: none;
-  padding-left: 2px;
-}
-.tile-label {
-  font-size: 12px;
-  color: var(--muted);
-  margin-bottom: 2px;
-}
-.tile-value {
-  font-family: var(--mono);
-  font-size: 24px;
-  font-weight: 600;
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
-}
-.tile-sub {
-  font-size: 11px;
-  color: var(--muted);
-  margin-top: 3px;
 }
 
 /* ---- 넓은 표 (세로글자 방지) ---- */
@@ -1146,4 +1145,54 @@ table.answer-grid th {
   .eat-launch::after {
     transition: none;
   }
+}
+
+/* ---- 삭제된 반 / 설정 ---- */
+.class-badge.deleted {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+.class-deleted {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.class-deleted-title {
+  font-size: 12px;
+  font-weight: 700;
+}
+.class-deleted .class-list {
+  padding-top: 8px;
+}
+.setting-row {
+  padding: 14px 0 6px;
+}
+.setting-row .check {
+  font-weight: 600;
+}
+.setting-row .hint {
+  margin-left: 23px;
+  line-height: 1.6;
+}
+.page-title {
+  margin-bottom: 22px;
+}
+select.class-select + .hint {
+  margin-top: 5px;
+}
+table.answer-grid th {
+  white-space: nowrap;
+}
+table.answer-grid select {
+  font-family: inherit;
+  font-size: 12px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: #fff;
+}
+.btn-row .btn-mini {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 600;
 }

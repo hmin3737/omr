@@ -5,6 +5,7 @@
 import * as XLSX from "xlsx";
 import type { ParsedResult, StudentRecord } from "./stats";
 import { readWorkbookFile } from "./workbook";
+import { resolveSystem, type CsatSystem } from "./csat";
 
 export type QuestionType = "objective" | "short";
 export type Elective = 1 | 2 | 3;
@@ -13,14 +14,21 @@ export interface AnswerKeyQuestion {
   number: number;
   type: QuestionType;
   points: number;
-  answer: string; // 공통 문항(number < electiveStart)의 정답
-  answers: { 1: string; 2: string; 3: string }; // 선택과목 문항의 과목별 정답
+  answer: string; // 공통 문항의 정답 (2028 체제는 모든 문항)
+  answers: { 1: string; 2: string; 3: string }; // 구 체제 선택과목 문항의 과목별 정답
 }
 
 export interface AnswerKeyPayload {
+  /** 수능 체제. 없으면(개편 이전 템플릿·시험) 구 체제 */
+  system?: CsatSystem;
   questionCount: number;
-  electiveStart: number; // 이 번호 이상은 선택과목별로 정답이 다름
+  electiveStart: number; // 구 체제에서만 사용: 이 번호 이상은 선택과목별로 정답이 다름
   questions: AnswerKeyQuestion[];
+}
+
+/** 이 문항이 선택과목별로 정답이 갈리는 문항인지 (구 체제에서만 true) */
+export function isElectiveQuestion(key: AnswerKeyPayload, number: number): boolean {
+  return resolveSystem(key) === "legacy" && number >= key.electiveStart;
 }
 
 export interface RawStudent {
@@ -65,8 +73,18 @@ function findCol(header: string[], keys: string[]): number {
   return header.findIndex((h) => keys.some((k) => h.toLowerCase() === k.toLowerCase()));
 }
 
-/** 표준 수능 수학 비율(공통 마지막 7문항 · 선택 마지막 2문항이 단답형)을 기본값으로 문항 유형을 채운다. */
-export function defaultQuestionType(number: number, questionCount: number, electiveStart: number): QuestionType {
+/**
+ * 문항 유형 기본값.
+ *   - 2028: 마지막 9문항이 단답형 (30문항 기준 22~30번)
+ *   - 구 체제: 공통 마지막 7문항 · 선택 마지막 2문항이 단답형
+ */
+export function defaultQuestionType(
+  number: number,
+  questionCount: number,
+  electiveStart: number,
+  system: CsatSystem = "2028"
+): QuestionType {
+  if (system === "2028") return number > questionCount - 9 ? "short" : "objective";
   const commonShortFrom = Math.max(1, electiveStart - 7);
   if (number < electiveStart) return number >= commonShortFrom ? "short" : "objective";
   const electiveShortFrom = Math.max(electiveStart, questionCount - 1);
@@ -87,25 +105,65 @@ const STANDARD_POINTS: Record<number, number> = {
   28: 4, 29: 4, 30: 4,
 };
 
-function defaultQuestionPoints(number: number, questionCount: number, electiveStart: number): number {
+// 2028학년도 수능 수학 배점표(30문항, 총 100점) — 평가원 2028 예시문항 정답표 기준.
+// 객관식 1~3번 2점 / 4~13번 3점 / 14~21번 4점, 단답형 22~25번 3점 / 26~30번 4점.
+// (2점 3문항 · 3점 14문항 · 4점 13문항)
+const POINTS_2028: Record<number, number> = {
+  1: 2, 2: 2, 3: 2,
+  4: 3, 5: 3, 6: 3, 7: 3, 8: 3, 9: 3, 10: 3, 11: 3, 12: 3, 13: 3,
+  14: 4, 15: 4, 16: 4, 17: 4, 18: 4, 19: 4, 20: 4, 21: 4,
+  22: 3, 23: 3, 24: 3, 25: 3,
+  26: 4, 27: 4, 28: 4, 29: 4, 30: 4,
+};
+
+function defaultQuestionPoints(
+  number: number,
+  questionCount: number,
+  electiveStart: number,
+  system: CsatSystem
+): number {
+  if (system === "2028") {
+    return questionCount === 30 && POINTS_2028[number] !== undefined ? POINTS_2028[number] : 3;
+  }
   if (questionCount === 30 && electiveStart === 23 && STANDARD_POINTS[number] !== undefined) {
     return STANDARD_POINTS[number];
   }
   return 3;
 }
 
-export function buildDefaultAnswerKey(questionCount: number, electiveStart: number): AnswerKeyPayload {
+export function buildDefaultAnswerKey(
+  questionCount: number,
+  electiveStart: number,
+  system: CsatSystem = "2028"
+): AnswerKeyPayload {
   const questions: AnswerKeyQuestion[] = [];
   for (let n = 1; n <= questionCount; n++) {
     questions.push({
       number: n,
-      type: defaultQuestionType(n, questionCount, electiveStart),
-      points: defaultQuestionPoints(n, questionCount, electiveStart),
+      type: defaultQuestionType(n, questionCount, electiveStart, system),
+      points: defaultQuestionPoints(n, questionCount, electiveStart, system),
       answer: "",
       answers: { 1: "", 2: "", 3: "" },
     });
   }
-  return { questionCount, electiveStart, questions };
+  return { system, questionCount, electiveStart, questions };
+}
+
+/**
+ * 체제 전환: 문항 유형·배점은 새 체제의 표준값으로 다시 채우고, 이미 입력한 정답은 유지한다.
+ * 구 체제 → 2028 로 바꿀 때 선택과목 문항은 공통 정답이 비어 있으면 미적분 정답을 옮겨 둔다.
+ */
+export function switchAnswerKeySystem(prev: AnswerKeyPayload, system: CsatSystem): AnswerKeyPayload {
+  const next = buildDefaultAnswerKey(prev.questionCount, prev.electiveStart || 23, system);
+  const byNumber = new Map(prev.questions.map((q) => [q.number, q]));
+  next.questions = next.questions.map((q) => {
+    const old = byNumber.get(q.number);
+    if (!old) return q;
+    const answer =
+      system === "2028" && !old.answer && isElectiveQuestion(prev, q.number) ? old.answers[2] : old.answer;
+    return { ...q, answer, answers: old.answers };
+  });
+  return next;
 }
 
 /** 문항 수/선택과목 시작번호를 바꿀 때, 번호가 같은 기존 입력(배점·정답)은 그대로 유지하며 다시 생성한다 */
@@ -115,7 +173,7 @@ export function resizeAnswerKey(
   electiveStart: number
 ): AnswerKeyPayload {
   const byNumber = new Map(prev.questions.map((q) => [q.number, q]));
-  const next = buildDefaultAnswerKey(questionCount, electiveStart);
+  const next = buildDefaultAnswerKey(questionCount, electiveStart, resolveSystem(prev));
   next.questions = next.questions.map((q) => {
     const old = byNumber.get(q.number);
     return old ? { ...q, type: old.type, points: old.points, answer: old.answer, answers: old.answers } : q;
@@ -201,7 +259,11 @@ export function gradeRawAnswers(raw: ParsedRawAnswers, key: AnswerKeyPayload): G
       let correct = false;
       if (answered) {
         const studentVal = normalize(rawAnswer);
-        const keyAnswer = q.number < key.electiveStart ? q.answer : s.elective ? q.answers[s.elective] : "";
+        const keyAnswer = !isElectiveQuestion(key, q.number)
+          ? q.answer
+          : s.elective
+            ? q.answers[s.elective]
+            : "";
         correct = normalize(keyAnswer) !== "" && normalize(keyAnswer) === studentVal;
       }
       if (correct) score += q.points;

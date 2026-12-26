@@ -6,10 +6,13 @@ import { MAX_UPLOAD_BYTES, tooLargeResponse } from "@/lib/upload-limit";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// 목록: 파일 내용(fileData)은 제외하고 메타데이터만 반환 (최근 수정순)
-export async function GET() {
+// 목록: 파일 내용(fileData)은 제외하고 메타데이터만 반환.
+// 기본은 보관되지 않은 시험(최근 수정순), ?archived=1 이면 보관함(최근 보관순).
+export async function GET(req: Request) {
+  const archived = new URL(req.url).searchParams.get("archived") === "1";
   const exams = await prisma.exam.findMany({
-    orderBy: { updatedAt: "desc" },
+    where: { archivedAt: archived ? { not: null } : null },
+    orderBy: archived ? { archivedAt: "desc" } : { updatedAt: "desc" },
     select: EXAM_META_SELECT,
   });
   return NextResponse.json(exams);

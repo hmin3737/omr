@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { parseFile } from "@/lib/parse";
 import { computeReport } from "@/lib/stats";
+import { resolveSystem } from "@/lib/csat";
 import { fetchExamFile, listClasses, listExams, type ClassGroup, type SavedExam } from "@/lib/store";
 
 interface Point {
@@ -59,6 +60,7 @@ export default function TrendsPage() {
                 selected: ex.settings.selected,
                 lowAccuracyThreshold: Number(ex.settings.lowThreshold) || 0,
                 electiveStart: parseNum(ex.settings.electiveStart ?? "23"),
+                legacy: resolveSystem(ex.settings) === "legacy",
               });
               if (rep.count === 0) return null;
               return { examName: ex.name, classId: ex.classId as string, mean: rep.mean };
