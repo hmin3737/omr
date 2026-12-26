@@ -121,9 +121,6 @@ export default function TrendsPage() {
           ← 통계 생성기로
         </Link>
       </div>
-      <p className="sub">
-        같은 시험 이름을 기준으로 각 반의 평균 변화를 겹쳐서 비교합니다. 반이 지정된 시험만 표시됩니다.
-      </p>
 
       {loading ? (
         <div className="report">
@@ -134,7 +131,7 @@ export default function TrendsPage() {
       ) : examOrder.length === 0 || seriesByClass.size === 0 ? (
         <div className="report">
           <p className="placeholder">
-            표시할 데이터가 없습니다. 시험에 반을 지정하고 저장하면 여기에 추세가 나타납니다.
+            표시할 데이터가 없습니다. 시험에 반을 지정해 저장하면 같은 시험 이름끼리 반별 평균을 비교합니다.
           </p>
         </div>
       ) : (

@@ -218,7 +218,7 @@ export default function AnswerKeyGrid({
           type="text"
           value={templateName}
           onChange={(e) => onTemplateNameChange(e.target.value)}
-          placeholder='정답 템플릿 이름 (예: "서바8회")'
+          placeholder="템플릿 이름 (예: 서바1회)"
         />
         <button type="button" className="btn-mini" onClick={() => setShowPicker((v) => !v)}>
           불러오기
@@ -321,7 +321,7 @@ export default function AnswerKeyGrid({
           )}
         </div>
       )}
-      {notice && <p className="hint">{notice}</p>}
+      {notice && <p className="inline-notice">{notice}</p>}
 
       <div className="answer-grid-scroll">
         <table className="answer-grid">

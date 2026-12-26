@@ -676,12 +676,6 @@ export default function Home() {
                 <option value="2028">{CSAT_SYSTEM_LABEL["2028"]}</option>
                 <option value="legacy">{CSAT_SYSTEM_LABEL.legacy}</option>
               </select>
-              {system === "legacy" && !appSettings.legacyElective && (
-                <p className="hint">
-                  구 체제로 저장된 시험이라 선택과목을 나눠 계산합니다. 2028 수능으로 바꾸면 선택과목
-                  구분 없이 계산합니다.
-                </p>
-              )}
             </div>
           )}
 
@@ -709,18 +703,13 @@ export default function Home() {
           {mode === "graded" ? (
             <div className="field">
               <label className="lab">
-                채점결과 파일 {!currentExam && <span className="req">*</span>}
+                채점결과 파일 {currentExam ? "(비워 두면 저장된 파일 사용)" : <span className="req">*</span>}
               </label>
               <input
                 type="file"
                 accept=".xls,.xlsx,.csv"
                 onChange={(e) => setFile(e.target.files?.[0] ?? null)}
               />
-              <p className="hint">
-                {currentExam
-                  ? "비워두면 저장된 원본 파일을 그대로 사용합니다. 새 파일을 올리면 교체됩니다."
-                  : "xlsx만 지원. 데이터는 브라우저 안에서만 처리됩니다."}
-              </p>
             </div>
           ) : (
             <>
@@ -755,7 +744,6 @@ export default function Home() {
               onChange={(e) => setCutoff(e.target.value)}
               placeholder="예: 20 → 20점 이하 제거"
             />
-            <p className="hint">입력한 점수 이하의 응시자를 통계에서 제외합니다.</p>
           </div>
 
           {mode === "graded" && system === "legacy" && (
@@ -767,10 +755,6 @@ export default function Home() {
                 onChange={(e) => setElectiveStart(e.target.value)}
                 placeholder="예: 23 → 23번부터 선택과목 문항"
               />
-              <p className="hint">
-                이 번호 이상의 문항은 선택과목별로 분리되어 <b>미적30</b>처럼 표기되고, 응시하지 않은
-                과목은 <b>-</b>로 표시됩니다. 비우면 적용하지 않습니다.
-              </p>
             </div>
           )}
 
@@ -920,7 +904,7 @@ export default function Home() {
           ) : (
             <div className="report">
               <p className="placeholder">
-                좌측에서 정보를 입력하고 <b>통계 생성</b>을 누르면 결과가 여기에 표시됩니다.
+                <b>통계 생성</b>을 누르면 여기에 결과가 나옵니다.
               </p>
             </div>
           )}
@@ -1130,10 +1114,9 @@ function SettingsModal({
               <input type="checkbox" checked={settings.legacyElective} onChange={toggleLegacy} />
               구 수능 선택과목 체제 사용
             </label>
-            <p className="hint">
-              2028학년도 수능부터는 선택과목 없이 대수·미적분Ⅰ·확률과 통계 공통 30문항으로 출제됩니다.
-              켜면 시험마다 &lsquo;수능 체제&rsquo;를 골라 예전처럼 확통·미적·기하를 나눠 채점·통계를 낼 수
-              있습니다. 이미 구 체제로 저장한 시험은 이 설정과 상관없이 구 체제로 계산됩니다.
+            <p className="setting-desc">
+              켜면 시험마다 &lsquo;수능 체제&rsquo;를 골라 확통·미적·기하를 나눠 채점할 수 있습니다.
+              구 체제로 저장한 시험은 이 설정과 상관없이 구 체제로 계산됩니다.
             </p>
           </div>
           {err && <div className="error">{err}</div>}
@@ -1185,16 +1168,25 @@ function ClassesModal({
     }
   }
 
+  // 실패해도 모달 안에 오류를 보여 주도록 공통 처리
+  async function run(action: () => Promise<unknown>, fallback: string) {
+    setErr("");
+    try {
+      await action();
+      await onChanged();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : fallback);
+    }
+  }
+
   async function rename(c: ClassGroup) {
     const next = window.prompt("새 반 이름", c.name);
     if (next === null || !next.trim()) return;
-    await updateClass(c.id, { name: next.trim() });
-    await onChanged();
+    await run(() => updateClass(c.id, { name: next.trim() }), "이름 변경 실패");
   }
 
   async function recolor(c: ClassGroup, col: string) {
-    await updateClass(c.id, { color: col });
-    await onChanged();
+    await run(() => updateClass(c.id, { color: col }), "색 변경 실패");
   }
 
   async function remove(c: ClassGroup) {
@@ -1204,8 +1196,7 @@ function ClassesModal({
       )
     )
       return;
-    await deleteClass(c.id);
-    await onChanged();
+    await run(() => deleteClass(c.id), "반 삭제 실패");
   }
 
   return (

@@ -35,7 +35,6 @@ export default function LoginPage() {
     <div className="login-wrap">
       <form className="login-card" onSubmit={handleSubmit}>
         <h1>OMR 통계 생성기</h1>
-        <p className="sub">계속하려면 비밀번호를 입력하세요.</p>
         <input
           type="password"
           autoFocus

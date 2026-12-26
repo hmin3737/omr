@@ -14,7 +14,8 @@
   --border: #dbd6c9;
   --border-strong: #1c1b18;
   --text: #1c1b18;
-  --muted: #6f6a5e;
+  /* 회색 글씨는 쓰지 않는다: 보조 정보도 검정으로, 위계는 크기·굵기로 */
+  --muted: var(--text);
   --accent: #b3261e;
   --accent-soft: #f8efeb;
   --ink: #1c1b18;
@@ -259,15 +260,15 @@ input[type="radio"] {
   border-bottom: 2px solid transparent;
   font-family: inherit;
   font-size: 15px;
-  font-weight: 700;
-  color: var(--muted);
+  font-weight: 500;
+  color: var(--text);
   cursor: pointer;
 }
 .saved-tab:hover {
   color: var(--text);
 }
 .saved-tab.active {
-  color: var(--text);
+  font-weight: 700;
   border-bottom-color: var(--accent);
 }
 .saved-count {
@@ -962,7 +963,7 @@ table.wide tbody tr:nth-child(even) td {
   stroke-width: 1;
 }
 .chart .tick {
-  fill: #8a8577;
+  fill: var(--ink);
   font-size: 12px;
 }
 .chart .line-label {
@@ -1019,18 +1020,18 @@ table.wide tbody tr:nth-child(even) td {
   border-bottom: 2px solid transparent;
   margin-bottom: -1px;
   background: transparent;
-  color: var(--muted);
+  color: var(--text);
   padding: 9px 4px;
   font-family: inherit;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 400;
   cursor: pointer;
 }
 .mode-tab:hover {
   color: var(--text);
 }
 .mode-tab.active {
-  color: var(--text);
+  font-weight: 700;
   border-bottom-color: var(--ink);
 }
 
@@ -1102,12 +1103,12 @@ table.wide tbody tr:nth-child(even) td {
   border-bottom: 2px solid transparent;
   font-family: inherit;
   font-size: 13px;
-  font-weight: 700;
-  color: var(--muted);
+  font-weight: 500;
+  color: var(--text);
   cursor: pointer;
 }
 .template-tab.active {
-  color: var(--text);
+  font-weight: 700;
   border-bottom-color: var(--accent);
 }
 .template-empty {
@@ -1397,4 +1398,15 @@ table.answer-grid select {
   flex: 1;
   font-size: 14px;
   font-weight: 600;
+}
+
+.setting-desc {
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 6px 0 0 23px;
+}
+.inline-notice {
+  font-size: 12px;
+  font-weight: 600;
+  margin: -2px 0 8px;
 }

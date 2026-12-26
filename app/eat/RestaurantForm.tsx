@@ -151,9 +151,8 @@ export default function RestaurantForm({
               type="url"
               value={form.baeminUrl}
               onChange={(e) => set("baeminUrl", e.target.value)}
-              placeholder="https://..."
+              placeholder="배민 앱 가게 화면 → 공유 → 링크 복사"
             />
-            <p className="hint">배민 앱 가게 화면 → 공유 → 링크 복사 후 붙여넣기</p>
           </div>
 
           <div className="field">
@@ -213,7 +212,6 @@ export default function RestaurantForm({
               <span>~</span>
               <input type="time" value={form.closeTime} onChange={(e) => set("closeTime", e.target.value)} />
             </div>
-            <p className="hint">마감이 시작보다 이르면 자정을 넘겨 영업하는 것으로 봅니다.</p>
           </div>
 
           <div className="field">
@@ -262,7 +260,7 @@ export default function RestaurantForm({
 
           <div className="eat-two">
             <div className="field">
-              <label className="lab">인당 예상 금액</label>
+              <label className="lab">인당 예상 금액 (비우면 메뉴로 추정)</label>
               <input
                 type="text"
                 inputMode="numeric"
@@ -270,7 +268,6 @@ export default function RestaurantForm({
                 onChange={(e) => set("pricePerPerson", e.target.value)}
                 placeholder="예: 12000"
               />
-              <p className="hint">비우면 메뉴 가격으로 추정</p>
             </div>
             <div className="field">
               <label className="lab">최소주문금액</label>

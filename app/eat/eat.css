@@ -200,7 +200,6 @@
 }
 .eat-pick-count {
   font-weight: 400;
-  opacity: 0.65;
   font-size: 12px;
   margin-left: 6px;
 }
@@ -307,7 +306,6 @@
   color: var(--eat-open);
 }
 .eat-status.unknown {
-  color: #a8a396;
   font-weight: 500;
 }
 .eat-status.unknown::before {
@@ -387,7 +385,6 @@
 }
 .eat-memo {
   font-size: 13px;
-  color: #4a473f;
   border-left: 2px solid var(--border);
   padding: 1px 0 1px 9px;
   white-space: pre-wrap;
@@ -402,8 +399,11 @@
   padding-top: 9px;
   border-top: 1px solid var(--border);
 }
-.eat-foot-spacer {
-  flex: 1;
+/* 수정·삭제는 한 묶음으로 오른쪽에 붙인다 (좁은 카드에서 따로 줄바꿈되지 않도록) */
+.eat-foot-tools {
+  display: inline-flex;
+  margin-left: auto;
+  white-space: nowrap;
 }
 .eat-nolink {
   font-size: 12px;

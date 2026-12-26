@@ -217,7 +217,9 @@ function PerfectRow({ report, colSpan }: { report: StatReport; colSpan?: number 
   const hasPerfect = report.perfectCount > 0;
   const count = hasPerfect ? report.perfectCount : report.maxScoreCount;
   let names: string;
-  if (hasPerfect && report.breakdown) {
+  const groupedCount = report.electiveStats.reduce((n, es) => n + es.perfectNames.length, 0);
+  // 선택과목 코드가 비어 있는 만점자가 있으면 과목별로 나눌 수 없으므로 전체 명단을 쓴다
+  if (hasPerfect && report.breakdown && groupedCount === report.perfectCount) {
     names = report.electiveStats
       .filter((es) => es.perfectNames.length)
       .map((es) => `${es.short} ${es.perfectNames.join(", ")}`)

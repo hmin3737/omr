@@ -533,18 +533,19 @@ function RestaurantCard({
         <button className="eat-btn" onClick={onOrdered} title="랜덤 뽑기에서 며칠간 덜 나오게 됩니다">
           {ordered === 0 ? "오늘 주문함 ✓" : "여기서 주문함"}
         </button>
-        <span className="eat-foot-spacer" />
-        {admin && (
-          <button className="eat-text-btn" onClick={onToggleRecommend}>
-            {r.recommended ? "추천 해제" : "추천"}
+        <span className="eat-foot-tools">
+          {admin && (
+            <button className="eat-text-btn" onClick={onToggleRecommend}>
+              {r.recommended ? "추천 해제" : "추천"}
+            </button>
+          )}
+          <button className="eat-text-btn" onClick={onEdit}>
+            수정
           </button>
-        )}
-        <button className="eat-text-btn" onClick={onEdit}>
-          수정
-        </button>
-        <button className="eat-text-btn danger" onClick={onDelete}>
-          삭제
-        </button>
+          <button className="eat-text-btn danger" onClick={onDelete}>
+            삭제
+          </button>
+        </span>
       </div>
 
       <div className="eat-meta">
@@ -578,7 +579,6 @@ function AdminLogin({ onClose, onSuccess }: { onClose: () => void; onSuccess: ()
     <div className="modal-overlay" onClick={onClose}>
       <form className="login-card" onClick={(e) => e.stopPropagation()} onSubmit={handleSubmit}>
         <h1>실장 로그인</h1>
-        <p className="sub">추천 설정·해제는 실장만 할 수 있습니다.</p>
         <input
           type="password"
           autoFocus
