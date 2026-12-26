@@ -292,13 +292,49 @@ export interface AnswerKeyTemplateMeta {
   id: string;
   name: string;
   updatedAt: number;
+  archivedAt: number | null;
+  system: CsatSystem;
 }
 
-export async function listAnswerKeyTemplates(): Promise<AnswerKeyTemplateMeta[]> {
-  const res = await fetch("/api/answer-keys", { cache: "no-store" });
+export async function listAnswerKeyTemplates(
+  opts: { archived?: boolean } = {}
+): Promise<AnswerKeyTemplateMeta[]> {
+  const res = await fetch(opts.archived ? "/api/answer-keys?archived=1" : "/api/answer-keys", {
+    cache: "no-store",
+  });
   if (!res.ok) throw new Error(await readError(res));
-  const data: { id: string; name: string; updatedAt: string }[] = await res.json();
-  return data.map((t) => ({ ...t, updatedAt: new Date(t.updatedAt).getTime() }));
+  const data: {
+    id: string;
+    name: string;
+    updatedAt: string;
+    archivedAt: string | null;
+    system: CsatSystem;
+  }[] = await res.json();
+  return data.map((t) => ({
+    ...t,
+    updatedAt: new Date(t.updatedAt).getTime(),
+    archivedAt: t.archivedAt ? new Date(t.archivedAt).getTime() : null,
+  }));
+}
+
+/** 여러 템플릿 보관 / 복원 / 영구 삭제(보관함에 있는 것만) */
+export async function bulkAnswerKeyTemplates(action: BulkAction, ids: string[]): Promise<{ count: number }> {
+  const res = await fetch("/api/answer-keys/bulk", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, ids }),
+  });
+  if (!res.ok) throw new Error(await readError(res));
+  return res.json();
+}
+
+export async function renameAnswerKeyTemplate(id: string, name: string): Promise<void> {
+  const res = await fetch(`/api/answer-keys/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  if (!res.ok) throw new Error(await readError(res));
 }
 
 export async function loadAnswerKeyTemplate(id: string): Promise<AnswerKeyPayload> {
@@ -308,22 +344,12 @@ export async function loadAnswerKeyTemplate(id: string): Promise<AnswerKeyPayloa
   return data.payload as AnswerKeyPayload;
 }
 
-/** 이름 기준 upsert — 같은 이름의 템플릿이 있으면 갱신한다 */
-export async function saveAnswerKeyTemplate(
-  name: string,
-  payload: AnswerKeyPayload
-): Promise<AnswerKeyTemplateMeta> {
+/** 이름 기준 upsert — 같은 이름의 템플릿이 있으면 갱신한다 (보관돼 있었다면 다시 꺼낸다) */
+export async function saveAnswerKeyTemplate(name: string, payload: AnswerKeyPayload): Promise<void> {
   const res = await fetch("/api/answer-keys", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name, payload }),
   });
-  if (!res.ok) throw new Error(await readError(res));
-  const data = await res.json();
-  return { ...data, updatedAt: new Date(data.updatedAt).getTime() };
-}
-
-export async function deleteAnswerKeyTemplate(id: string): Promise<void> {
-  const res = await fetch(`/api/answer-keys/${id}`, { method: "DELETE" });
   if (!res.ok) throw new Error(await readError(res));
 }

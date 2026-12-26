@@ -115,3 +115,6 @@ CREATE TABLE IF NOT EXISTS "AppSetting" (
 
     CONSTRAINT "AppSetting_pkey" PRIMARY KEY ("key")
 );
+
+-- 정답 템플릿 보관(archive)
+ALTER TABLE "AnswerKeyTemplate" ADD COLUMN IF NOT EXISTS "archivedAt" TIMESTAMP(3);

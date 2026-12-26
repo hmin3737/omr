@@ -11,9 +11,6 @@ interface StatRow {
   count: number;
   mean: number;
   stdev: number;
-  perfectCount: number;
-  maxScore: number;
-  maxScoreCount: number;
   top30Mean: number;
 }
 
@@ -22,98 +19,127 @@ const ReportView = forwardRef<HTMLDivElement, { report: StatReport }>(
     const o = report.options.selected;
     const showConv = o.percentile || o.standardScore || o.grade;
     const cutoff = report.options.cutoff;
+    const total = report.count + report.removedCount + report.ungradedCount;
 
-    // 시험 통계 표: 전체 한 줄 + (구 체제 선택과목 분리 시) 과목별 줄
+    // 시험 통계: 전체 + (구 체제 선택과목 분리 시) 과목별
     const rows: StatRow[] = [
-      {
-        label: "전체",
-        count: report.count,
-        mean: report.mean,
-        stdev: report.stdev,
-        perfectCount: report.perfectCount,
-        maxScore: report.maxScore,
-        maxScoreCount: report.maxScoreCount,
-        top30Mean: report.top30Mean,
-      },
+      { label: "전체", count: report.count, mean: report.mean, stdev: report.stdev, top30Mean: report.top30Mean },
       ...(report.breakdown
         ? report.electiveStats.map((es) => ({
             label: es.short,
             count: es.count,
             mean: es.mean,
             stdev: es.stdev,
-            perfectCount: es.perfectCount,
-            maxScore: es.maxScore,
-            maxScoreCount: es.maxScoreCount,
             top30Mean: es.top30Mean,
           }))
         : []),
     ];
-    // 만점자가 없으면 '최고점' 열을 함께 보여준다
-    const showMax = o.perfect && report.perfectCount === 0;
-    const hasStatCols = o.count || o.mean || o.stdev || o.perfect || o.top30;
+    const showMeanRow = o.mean || o.stdev;
+    const meanLabel = o.mean && o.stdev ? "평균 (표준편차)" : o.mean ? "평균" : "표준편차";
+    const meanCell = (r: StatRow) =>
+      o.mean && o.stdev ? (
+        <>
+          {r.mean}
+          <span className="sd">({r.stdev})</span>
+        </>
+      ) : o.mean ? (
+        r.mean
+      ) : (
+        r.stdev
+      );
+    const hasStats = o.count || showMeanRow || o.top30 || o.perfect;
 
     return (
       <div className="report" ref={ref}>
         <h2>{report.examName} 통계 자료</h2>
 
-        <table className="grid-table meta-table">
-          <thead>
-            <tr>
-              <th>점수 산출</th>
-              <th>허수 제거{cutoff !== null ? ` (${cutoff}점 이하)` : ""}</th>
-              <th>미산출 제외</th>
-              <th>분석 대상</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>{report.count + report.removedCount}명</td>
-              <td>{report.removedCount}명</td>
-              <td>{report.ungradedCount}명</td>
-              <td>
-                <b>{report.count}명</b>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <div className="flow">
+          <span className="flow-term">
+            전체 <b>{total}</b>명
+          </span>
+          <span className="flow-op">−</span>
+          <span className="flow-term">
+            미산출 <b>{report.ungradedCount}</b>명
+          </span>
+          <span className="flow-op">−</span>
+          <span className="flow-term">
+            허수 <b>{report.removedCount}</b>명
+            {cutoff !== null && <span className="flow-note">({cutoff}점 이하)</span>}
+          </span>
+          <span className="flow-op">=</span>
+          <span className="flow-term flow-end">
+            분석 대상 <b>{report.count}</b>명
+          </span>
+        </div>
 
-        {hasStatCols && (
-          <>
-            <div className="section-title">시험 통계</div>
-            <table className="grid-table stat-table">
-              <thead>
+        {hasStats && <div className="section-title">시험 통계</div>}
+        {hasStats && !report.breakdown && (
+          <table className="stat-ledger">
+            <tbody>
+              {o.count && (
                 <tr>
-                  {report.breakdown && <th>구분</th>}
-                  {o.count && <th>응시자수</th>}
-                  {o.mean && <th>평균</th>}
-                  {o.stdev && <th>표준편차</th>}
-                  {o.perfect && <th>100점 수</th>}
-                  {showMax && <th>최고점</th>}
-                  {o.top30 && <th>상위 30% 평균</th>}
+                  <th scope="row">응시자수</th>
+                  <td>
+                    {report.count}
+                    <span className="u">명</span>
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.label}>
-                    {report.breakdown && <th scope="row">{r.label}</th>}
-                    {o.count && <td>{r.count}명</td>}
-                    {o.mean && <td>{r.mean}</td>}
-                    {o.stdev && <td>{r.stdev}</td>}
-                    {o.perfect && <td>{r.perfectCount}명</td>}
-                    {showMax && (
-                      <td>
-                        {r.maxScore}점 ({r.maxScoreCount}명)
-                      </td>
-                    )}
-                    {o.top30 && <td>{r.top30Mean}</td>}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </>
+              )}
+              {showMeanRow && (
+                <tr>
+                  <th scope="row">{meanLabel}</th>
+                  <td>{meanCell(rows[0])}</td>
+                </tr>
+              )}
+              {o.top30 && (
+                <tr>
+                  <th scope="row">상위 30% 평균</th>
+                  <td>{report.top30Mean}</td>
+                </tr>
+              )}
+              {o.perfect && <PerfectRow report={report} />}
+            </tbody>
+          </table>
         )}
-
-        {o.perfect && <PerfectNames report={report} />}
+        {hasStats && report.breakdown && (
+          <table className="stat-grid">
+            <thead>
+              <tr>
+                <th />
+                {rows.map((r) => (
+                  <th key={r.label}>{r.label}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {o.count && (
+                <tr>
+                  <th scope="row">응시자수</th>
+                  {rows.map((r) => (
+                    <td key={r.label}>{r.count}</td>
+                  ))}
+                </tr>
+              )}
+              {showMeanRow && (
+                <tr>
+                  <th scope="row">{meanLabel}</th>
+                  {rows.map((r) => (
+                    <td key={r.label}>{meanCell(r)}</td>
+                  ))}
+                </tr>
+              )}
+              {o.top30 && (
+                <tr>
+                  <th scope="row">상위 30% 평균</th>
+                  {rows.map((r) => (
+                    <td key={r.label}>{r.top30Mean}</td>
+                  ))}
+                </tr>
+              )}
+              {o.perfect && <PerfectRow report={report} colSpan={rows.length} />}
+            </tbody>
+          </table>
+        )}
 
         <div className="section-title">
           정답률 {report.options.lowAccuracyThreshold}% 미만 문제
@@ -183,44 +209,31 @@ const ReportView = forwardRef<HTMLDivElement, { report: StatReport }>(
   }
 );
 
-/** 100점(만점) 학생 명단. 만점자가 없으면 최고점 학생 명단을 보여준다. */
-function PerfectNames({ report }: { report: StatReport }) {
+/**
+ * 100점 줄: 인원을 크게, 그 옆에 명단. 만점자가 없으면 최고점과 그 학생들.
+ * 선택과목 분리 시에는 이름 앞에 과목을 붙인다.
+ */
+function PerfectRow({ report, colSpan }: { report: StatReport; colSpan?: number }) {
   const hasPerfect = report.perfectCount > 0;
-  const title = hasPerfect ? "100점 명단" : `최고점(${report.maxScore}점) 명단`;
-
-  if (report.breakdown && hasPerfect) {
-    const groups = report.electiveStats.filter((es) => es.perfectNames.length > 0);
-    if (!groups.length) return null;
-    return (
-      <table className="grid-table names-table">
-        <thead>
-          <tr>
-            <th colSpan={2}>{title}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {groups.map((es) => (
-            <tr key={es.elective}>
-              <th scope="row">{es.short}</th>
-              <td>{es.perfectNames.join(", ")}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    );
+  const count = hasPerfect ? report.perfectCount : report.maxScoreCount;
+  let names: string;
+  if (hasPerfect && report.breakdown) {
+    names = report.electiveStats
+      .filter((es) => es.perfectNames.length)
+      .map((es) => `${es.short} ${es.perfectNames.join(", ")}`)
+      .join(" / ");
+  } else {
+    names = (hasPerfect ? report.perfectNames : report.maxScoreNames).join(", ");
   }
-
-  const names = hasPerfect ? report.perfectNames : report.maxScoreNames;
-  if (!names.length) return null;
   return (
-    <table className="grid-table names-table">
-      <tbody>
-        <tr>
-          <th scope="row">{title}</th>
-          <td>{names.join(", ")}</td>
-        </tr>
-      </tbody>
-    </table>
+    <tr className="perfect-row">
+      <th scope="row">{hasPerfect ? "100점" : `최고점 ${report.maxScore}점`}</th>
+      <td colSpan={colSpan}>
+        <span className="n">{count}</span>
+        <span className="u">명</span>
+        {names && <span className="names">{names}</span>}
+      </td>
+    </tr>
   );
 }
 

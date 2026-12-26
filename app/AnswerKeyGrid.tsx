@@ -10,12 +10,19 @@ import {
   type QuestionType,
 } from "@/lib/rawAnswers";
 import {
-  deleteAnswerKeyTemplate,
+  bulkAnswerKeyTemplates,
   listAnswerKeyTemplates,
   loadAnswerKeyTemplate,
+  renameAnswerKeyTemplate,
   saveAnswerKeyTemplate,
   type AnswerKeyTemplateMeta,
+  type BulkAction,
 } from "@/lib/store";
+
+function fmtDay(ts: number): string {
+  const d = new Date(ts);
+  return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`;
+}
 
 const ELECTIVE_LABEL: Record<Elective, string> = { 1: "확통", 2: "미적", 3: "기하" };
 
@@ -31,15 +38,89 @@ export default function AnswerKeyGrid({
   onTemplateNameChange: (name: string) => void;
 }) {
   const [templates, setTemplates] = useState<AnswerKeyTemplateMeta[]>([]);
+  const [archivedTemplates, setArchivedTemplates] = useState<AnswerKeyTemplateMeta[]>([]);
   const [showPicker, setShowPicker] = useState(false);
+  const [pickerView, setPickerView] = useState<"active" | "archived">("active");
+  const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
-    listAnswerKeyTemplates()
-      .then(setTemplates)
-      .catch(() => {});
+    refreshTemplates();
   }, []);
+
+  async function refreshTemplates() {
+    try {
+      const [active, arch] = await Promise.all([
+        listAnswerKeyTemplates(),
+        listAnswerKeyTemplates({ archived: true }),
+      ]);
+      setTemplates(active);
+      setArchivedTemplates(arch);
+      const ids = new Set([...active, ...arch].map((t) => t.id));
+      setPicked((s) => new Set(Array.from(s).filter((id) => ids.has(id))));
+    } catch {
+      /* 목록 조회 실패는 무시 */
+    }
+  }
+
+  const shownTemplates = pickerView === "active" ? templates : archivedTemplates;
+  const pickedIds = shownTemplates.filter((t) => picked.has(t.id)).map((t) => t.id);
+  const allPicked = shownTemplates.length > 0 && pickedIds.length === shownTemplates.length;
+
+  function togglePicked(id: string) {
+    setPicked((s) => {
+      const next = new Set(s);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function switchPickerView(v: "active" | "archived") {
+    setPickerView(v);
+    setPicked(new Set());
+  }
+
+  async function handleBulkTemplates(action: BulkAction) {
+    if (!pickedIds.length) return;
+    if (
+      action === "delete" &&
+      !window.confirm(`선택한 템플릿 ${pickedIds.length}개를 영구 삭제할까요? 되돌릴 수 없습니다.`)
+    )
+      return;
+    setBusy(true);
+    setNotice("");
+    try {
+      const { count } = await bulkAnswerKeyTemplates(action, pickedIds);
+      setPicked(new Set());
+      await refreshTemplates();
+      setNotice(
+        action === "archive"
+          ? `템플릿 ${count}개를 보관했습니다.`
+          : action === "restore"
+            ? `템플릿 ${count}개를 복원했습니다.`
+            : `템플릿 ${count}개를 영구 삭제했습니다.`
+      );
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "처리에 실패했습니다.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRenameTemplate(t: AnswerKeyTemplateMeta) {
+    const next = window.prompt("새 템플릿 이름", t.name);
+    if (next === null || !next.trim() || next.trim() === t.name) return;
+    setNotice("");
+    try {
+      await renameAnswerKeyTemplate(t.id, next.trim());
+      if (templateName === t.name) onTemplateNameChange(next.trim());
+      await refreshTemplates();
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "이름 변경에 실패했습니다.");
+    }
+  }
 
   const legacy = resolveSystem(value) === "legacy";
   const totalPoints = useMemo(
@@ -96,7 +177,7 @@ export default function AnswerKeyGrid({
     setNotice("");
     try {
       await saveAnswerKeyTemplate(templateName.trim(), value);
-      setTemplates(await listAnswerKeyTemplates());
+      await refreshTemplates();
       setNotice(`"${templateName.trim()}" 이름으로 저장했습니다.`);
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "템플릿 저장에 실패했습니다.");
@@ -105,11 +186,6 @@ export default function AnswerKeyGrid({
     }
   }
 
-  async function handleDeleteTemplate(t: AnswerKeyTemplateMeta) {
-    if (!window.confirm(`"${t.name}" 템플릿을 삭제할까요?`)) return;
-    await deleteAnswerKeyTemplate(t.id);
-    setTemplates(await listAnswerKeyTemplates());
-  }
 
   return (
     <div className="answer-key">
@@ -153,21 +229,95 @@ export default function AnswerKeyGrid({
       </div>
       {showPicker && (
         <div className="template-picker">
-          {templates.length === 0 ? (
-            <p className="hint">저장된 템플릿이 없습니다.</p>
+          <div className="template-tabs">
+            <button
+              type="button"
+              className={pickerView === "active" ? "template-tab active" : "template-tab"}
+              onClick={() => switchPickerView("active")}
+            >
+              템플릿 <span className="saved-count">{templates.length}</span>
+            </button>
+            <button
+              type="button"
+              className={pickerView === "archived" ? "template-tab active" : "template-tab"}
+              onClick={() => switchPickerView("archived")}
+            >
+              보관함 <span className="saved-count">{archivedTemplates.length}</span>
+            </button>
+          </div>
+          {shownTemplates.length === 0 ? (
+            <p className="template-empty">
+              {pickerView === "active" ? "저장된 템플릿이 없습니다." : "보관한 템플릿이 없습니다."}
+            </p>
           ) : (
-            <ul>
-              {templates.map((t) => (
-                <li key={t.id}>
-                  <button type="button" onClick={() => handleLoadTemplate(t.id, t.name)}>
-                    {t.name}
+            <>
+              <div className="template-bulk">
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={allPicked}
+                    onChange={() => setPicked(allPicked ? new Set() : new Set(shownTemplates.map((t) => t.id)))}
+                  />
+                  전체 선택
+                </label>
+                <span className="bulk-count">{pickedIds.length ? `${pickedIds.length}개 선택` : ""}</span>
+                {pickerView === "active" ? (
+                  <button
+                    type="button"
+                    className="btn-mini"
+                    disabled={!pickedIds.length || busy}
+                    onClick={() => handleBulkTemplates("archive")}
+                  >
+                    보관
                   </button>
-                  <button type="button" className="danger" onClick={() => handleDeleteTemplate(t)}>
-                    삭제
-                  </button>
-                </li>
-              ))}
-            </ul>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="btn-mini"
+                      disabled={!pickedIds.length || busy}
+                      onClick={() => handleBulkTemplates("restore")}
+                    >
+                      복원
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-mini danger"
+                      disabled={!pickedIds.length || busy}
+                      onClick={() => handleBulkTemplates("delete")}
+                    >
+                      영구 삭제
+                    </button>
+                  </>
+                )}
+              </div>
+              <ul>
+                {shownTemplates.map((t) => (
+                  <li key={t.id}>
+                    <input
+                      type="checkbox"
+                      checked={picked.has(t.id)}
+                      onChange={() => togglePicked(t.id)}
+                      aria-label={`${t.name} 선택`}
+                    />
+                    {pickerView === "active" ? (
+                      <button type="button" className="template-name" onClick={() => handleLoadTemplate(t.id, t.name)}>
+                        {t.name}
+                      </button>
+                    ) : (
+                      <span className="template-name">{t.name}</span>
+                    )}
+                    {t.system === "legacy" && <span className="source-badge">구 체제</span>}
+                    <span className="template-date">{fmtDay(t.archivedAt ?? t.updatedAt)}</span>
+                    {pickerView === "active" && (
+                      <button type="button" className="template-rename" onClick={() => handleRenameTemplate(t)}>
+                        이름변경
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
         </div>
       )}

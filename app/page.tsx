@@ -661,7 +661,7 @@ export default function Home() {
               type="text"
               value={examName}
               onChange={(e) => setExamName(e.target.value)}
-              placeholder="예: 2026 1학기 중간고사 수학"
+              placeholder="예: 서바1회"
             />
           </div>
 
@@ -733,10 +733,6 @@ export default function Home() {
                   accept=".xls,.xlsx,.csv"
                   onChange={(e) => setRawFile(e.target.files?.[0] ?? null)}
                 />
-                <p className="hint">
-                  성명·수험번호(또는 전화번호)·선택과목코드 + 문항별 원본 응답 구조의 파일입니다.
-                  데이터는 브라우저 안에서만 처리됩니다.
-                </p>
               </div>
 
               <div className="field">

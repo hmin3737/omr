@@ -14,46 +14,34 @@ const STAT_LABELS: Record<StatKey, string> = {
   grade: "무보정 등급",
 };
 
-/** 통계 요약 표(머리글 + 전체 행 + 선택과목별 행). 화면의 '시험 통계' 표와 같은 구성. */
+/**
+ * 통계 요약 표(세로). 화면의 '시험 통계'와 같은 순서.
+ * 평균과 표준편차는 엑셀에서 계산할 수 있도록 숫자 칸을 따로 둔다.
+ * 구 체제 선택과목 분리 시 [항목, 전체, 확통, 미적, 기하] 열.
+ */
 function summaryTable(report: StatReport): (string | number)[][] {
   const o = report.options.selected;
-  const showMax = o.perfect && report.perfectCount === 0;
-  const head: string[] = [];
-  if (report.breakdown) head.push("구분");
-  if (o.count) head.push(STAT_LABELS.count);
-  if (o.mean) head.push(STAT_LABELS.mean);
-  if (o.stdev) head.push(STAT_LABELS.stdev);
-  if (o.perfect) head.push(STAT_LABELS.perfect);
-  if (showMax) head.push("최고점");
-  if (o.top30) head.push(STAT_LABELS.top30);
-  if (!head.length || (report.breakdown && head.length === 1)) return [];
-
-  const groups = [
+  type G = { label: string; count: number; mean: number; stdev: number; top30Mean: number; perfectCount: number };
+  const groups: G[] = [
     {
       label: "전체",
       count: report.count,
       mean: report.mean,
       stdev: report.stdev,
-      perfectCount: report.perfectCount,
-      maxScore: report.maxScore,
-      maxScoreCount: report.maxScoreCount,
       top30Mean: report.top30Mean,
+      perfectCount: report.perfectCount,
     },
     ...(report.breakdown ? report.electiveStats.map((es) => ({ ...es, label: es.short })) : []),
   ];
-  const rows: (string | number)[][] = [head];
-  for (const g of groups) {
-    const line: (string | number)[] = [];
-    if (report.breakdown) line.push(g.label);
-    if (o.count) line.push(g.count);
-    if (o.mean) line.push(g.mean);
-    if (o.stdev) line.push(g.stdev);
-    if (o.perfect) line.push(g.perfectCount);
-    if (showMax) line.push(`${g.maxScore}점 (${g.maxScoreCount}명)`);
-    if (o.top30) line.push(g.top30Mean);
-    rows.push(line);
-  }
-  return rows;
+  const rows: (string | number)[][] = [];
+  if (report.breakdown) rows.push(["", ...groups.map((g) => g.label)]);
+  const line = (label: string, pick: (g: G) => number) => rows.push([label, ...groups.map(pick)]);
+  if (o.count) line(STAT_LABELS.count, (g) => g.count);
+  if (o.mean) line(STAT_LABELS.mean, (g) => g.mean);
+  if (o.stdev) line(STAT_LABELS.stdev, (g) => g.stdev);
+  if (o.top30) line(STAT_LABELS.top30, (g) => g.top30Mean);
+  if (o.perfect) line(STAT_LABELS.perfect, (g) => g.perfectCount);
+  return report.breakdown && rows.length === 1 ? [] : rows;
 }
 
 /** 100점(또는 최고점) 명단 행 */
@@ -78,13 +66,14 @@ function buildStatAoa(report: StatReport): (string | number)[][] {
 
   aoa.push([`${report.examName} 통계 자료`]);
   aoa.push([]);
+  // 전체 − 미산출 − 허수 = 분석 대상
+  aoa.push(["전체 인원", "미산출", cutoff !== null ? `허수 (${cutoff}점 이하)` : "허수", "분석 대상"]);
   aoa.push([
-    "점수 산출",
-    cutoff !== null ? `허수 제거 (${cutoff}점 이하)` : "허수 제거",
-    "미산출 제외",
-    "분석 대상",
+    report.count + report.removedCount + report.ungradedCount,
+    report.ungradedCount,
+    report.removedCount,
+    report.count,
   ]);
-  aoa.push([report.count + report.removedCount, report.removedCount, report.ungradedCount, report.count]);
 
   // 시험 통계
   const summary = summaryTable(report);
@@ -181,6 +170,13 @@ export async function buildPdf(el: HTMLElement, report: StatReport): Promise<voi
     scale: 2,
     backgroundColor: "#ffffff",
     useCORS: true,
+    // html2canvas 는 글자 위치를 DOM(고정폭 숫자 적용)에서 재고 그리기는 canvas(미적용)로 해서
+    // '1' 뒤가 벌어진다. 캡처용 복제본에서만 고정폭 숫자 기능을 끈다.
+    onclone: (doc) => {
+      const style = doc.createElement("style");
+      style.textContent = "*{font-feature-settings:normal !important;font-variant-numeric:normal !important}";
+      doc.head.appendChild(style);
+    },
   });
   const img = canvas.toDataURL("image/png");
 

@@ -54,9 +54,10 @@ model AppSetting {
 model AnswerKeyTemplate {
   id        String   @id @default(cuid())
   name      String   @unique // 정답 템플릿 이름 (다른 분반에서 같은 이름으로 검색해 불러옴)
-  payload   Json // AnswerKeyPayload
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  payload    Json // AnswerKeyPayload
+  archivedAt DateTime? // 보관 처리 시각. 값이 있으면 템플릿 목록에서 숨기고 보관함에만 표시
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
 }
 
 // Eat: 배달 맛집 데이터베이스 (공개, 추천 설정·해제만 실장 전용)

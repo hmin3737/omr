@@ -1,19 +1,28 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { resolveSystem, type CsatSystem } from "@/lib/csat";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// 목록: payload(문항 배점/정답 전체)는 제외하고 이름만 반환 (다른 분반에서 검색용)
-export async function GET() {
+// 목록: 이름·수정일·체제만 반환 (다른 분반에서 검색용).
+// 기본은 사용 중인 템플릿, ?archived=1 이면 보관함.
+export async function GET(req: Request) {
+  const archived = new URL(req.url).searchParams.get("archived") === "1";
   const templates = await prisma.answerKeyTemplate.findMany({
-    orderBy: { updatedAt: "desc" },
-    select: { id: true, name: true, updatedAt: true },
+    where: { archivedAt: archived ? { not: null } : null },
+    orderBy: archived ? { archivedAt: "desc" } : { updatedAt: "desc" },
+    select: { id: true, name: true, updatedAt: true, archivedAt: true, payload: true },
   });
-  return NextResponse.json(templates);
+  return NextResponse.json(
+    templates.map(({ payload, ...t }) => ({
+      ...t,
+      system: resolveSystem(payload as { system?: CsatSystem } | null),
+    }))
+  );
 }
 
-// 이름 기준 upsert: 같은 이름이 있으면 갱신, 없으면 새로 생성
+// 이름 기준 upsert: 같은 이름이 있으면 갱신(보관돼 있었다면 다시 꺼냄), 없으면 새로 생성
 export async function PUT(req: Request) {
   try {
     const { name, payload } = await req.json();
@@ -23,7 +32,7 @@ export async function PUT(req: Request) {
 
     const saved = await prisma.answerKeyTemplate.upsert({
       where: { name: trimmed },
-      update: { payload },
+      update: { payload, archivedAt: null },
       create: { name: trimmed, payload },
       select: { id: true, name: true, updatedAt: true },
     });
