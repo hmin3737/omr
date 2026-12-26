@@ -1,10 +1,13 @@
-/* ---- Eat: 배달 맛집 모음 ---- */
+/* ---- Eat: 배달 맛집 모음 ----
+ * 영수증/메뉴판 느낌. 숫자는 고정폭, 메뉴와 가격 사이는 점선 리더,
+ * 선택 상태는 형광펜 노랑 하나로만 표시한다.
+ */
 
 .eat {
-  --eat-rec: #b45309;
-  --eat-rec-soft: #fef3c7;
-  --eat-open: #15803d;
-  --eat-open-soft: #dcfce7;
+  --eat-mark: #f5d84a;
+  --eat-mark-soft: #fbf0b8;
+  --eat-open: #2f7a35;
+  --eat-rec: #b3261e;
 }
 
 .eat input[type="url"],
@@ -12,32 +15,37 @@
 .eat input[type="password"],
 .eat textarea {
   width: 100%;
-  padding: 9px 11px;
+  padding: 9px 10px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   font-size: 14px;
   font-family: inherit;
   background: #fff;
+  color: var(--text);
 }
 .eat textarea {
   resize: vertical;
 }
-.eat textarea:focus {
-  outline: none;
-  border-color: var(--accent);
-}
 
 .eat-head {
   display: flex;
-  align-items: flex-start;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+  padding: 12px 0 12px;
   margin-bottom: 20px;
+  border-bottom: 2px solid var(--ink);
+}
+.eat-head h1 {
+  font-size: 44px;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  margin: 0;
 }
 .eat-head-actions {
   display: flex;
-  gap: 8px;
+  gap: 6px;
 }
 
 /* 공용 버튼 */
@@ -46,10 +54,11 @@
   align-items: center;
   gap: 4px;
   border: 1px solid var(--border);
-  background: #fff;
+  background: var(--card);
   color: var(--text);
-  border-radius: 8px;
-  padding: 7px 12px;
+  border-radius: var(--radius);
+  padding: 6px 11px;
+  font-family: inherit;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
@@ -57,84 +66,102 @@
   white-space: nowrap;
 }
 .eat-btn:hover:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--ink);
 }
 .eat-btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--card);
 }
 .eat-btn.primary:hover {
-  color: #fff;
-  opacity: 0.9;
+  background: var(--ink-hover);
 }
 .eat-btn.ghost {
   border-color: transparent;
   background: none;
   color: var(--muted);
+  font-weight: 500;
+}
+.eat-btn.ghost:hover {
+  color: var(--text);
+  border-color: transparent;
 }
 .eat-btn.liked {
-  background: var(--accent-soft);
-  border-color: var(--accent-soft);
-  color: var(--accent);
+  background: var(--eat-mark-soft);
+  border-color: #e6cf6a;
+  color: var(--text);
   cursor: default;
+}
+.eat-count-num {
+  font-family: var(--mono);
+  font-weight: 600;
 }
 .eat-text-btn {
   background: none;
   border: none;
   color: var(--muted);
+  font-family: inherit;
   font-size: 12px;
   cursor: pointer;
   padding: 4px;
 }
 .eat-text-btn:hover {
-  color: var(--accent);
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .eat-text-btn.danger:hover {
-  color: #dc2626;
+  color: var(--eat-rec);
 }
 
 /* 칩 */
 .eat-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
   align-items: center;
 }
 .eat-chip {
   border: 1px solid var(--border);
-  background: #fff;
+  background: var(--card);
   color: var(--text);
-  border-radius: 999px;
-  padding: 5px 12px;
+  border-radius: 2px;
+  padding: 4px 10px;
+  font-family: inherit;
   font-size: 13px;
   cursor: pointer;
 }
+.eat-chip:hover {
+  border-color: var(--ink);
+}
 .eat-chip.on {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
+  background: var(--eat-mark);
+  border-color: var(--ink);
+  font-weight: 600;
 }
 .eat-clear {
-  margin-left: 4px;
+  margin-left: 6px;
+  color: var(--muted);
 }
 
 /* 필터 */
 .eat-filters {
   display: grid;
-  gap: 14px;
-  margin-bottom: 20px;
+  gap: 12px;
+  margin-bottom: 24px;
 }
 .eat-filter-row {
   display: flex;
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px dashed var(--border);
 }
 .eat-filter-label {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
+  color: var(--muted);
   width: 32px;
   flex-shrink: 0;
 }
@@ -148,6 +175,7 @@
 .eat-budget input[type="text"] {
   width: 96px;
   text-align: right;
+  font-family: var(--mono);
 }
 .eat-search {
   flex: 1;
@@ -159,50 +187,63 @@
 .eat-toggles {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 18px;
+  gap: 8px 20px;
+  padding: 2px 0 4px;
+}
+.eat-toggles .check {
+  font-size: 13px;
 }
 .eat-pick-btn {
-  font-size: 16px;
+  font-size: 15px;
   padding: 13px;
+  letter-spacing: -0.01em;
 }
 .eat-pick-count {
   font-weight: 400;
-  opacity: 0.8;
-  font-size: 13px;
+  opacity: 0.65;
+  font-size: 12px;
+  margin-left: 6px;
 }
 
 /* 뽑기 결과 */
 .eat-picked {
-  margin-bottom: 24px;
+  margin-bottom: 28px;
 }
 .eat-picked-label {
-  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
   font-weight: 700;
-  color: var(--accent);
   margin-bottom: 8px;
+}
+.eat-picked-label::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--ink);
 }
 
 .eat-count {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   margin-bottom: 10px;
 }
 .eat-count span {
   color: var(--muted);
   font-weight: 400;
-  font-size: 13px;
 }
 .eat-empty {
   color: var(--muted);
   font-size: 14px;
   text-align: center;
+  padding: 40px 20px;
 }
 
 /* 가게 카드 */
 .eat-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 14px;
+  gap: 12px;
 }
 @media (max-width: 680px) {
   .eat-grid {
@@ -212,92 +253,102 @@
 .eat-card {
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 16px 18px 12px;
+  border-radius: var(--radius);
+  padding: 15px 16px 10px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
   min-width: 0;
 }
 .eat-card.highlight {
-  border: 2px solid var(--accent);
-  box-shadow: 0 6px 20px rgba(37, 99, 235, 0.12);
+  border-color: var(--ink);
+  box-shadow: inset 5px 0 0 var(--eat-mark);
+  padding-left: 22px;
 }
 .eat-card-head {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 8px;
 }
 .eat-card-head h3 {
   font-size: 17px;
+  letter-spacing: -0.02em;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 .eat-rec {
-  background: var(--eat-rec-soft);
+  border: 1px solid var(--eat-rec);
   color: var(--eat-rec);
   font-size: 11px;
   font-weight: 700;
-  border-radius: 999px;
-  padding: 2px 8px;
+  border-radius: 2px;
+  padding: 0 5px;
   white-space: nowrap;
+  align-self: center;
 }
 .eat-status {
   margin-left: auto;
-  font-size: 11px;
-  font-weight: 700;
-  border-radius: 999px;
-  padding: 2px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
   white-space: nowrap;
+  color: var(--muted);
+}
+.eat-status::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
 }
 .eat-status.open {
-  background: var(--eat-open-soft);
   color: var(--eat-open);
 }
-.eat-status.closed {
-  background: #f1f5f9;
-  color: var(--muted);
-}
 .eat-status.unknown {
-  border: 1px dashed var(--border);
-  color: var(--muted);
+  color: #a8a396;
+  font-weight: 500;
+}
+.eat-status.unknown::before {
+  background: none;
+  border: 1px solid currentColor;
 }
 .eat-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-}
-.eat-tag {
   font-size: 12px;
-  background: #f1f5f9;
-  color: #475569;
-  border-radius: 6px;
-  padding: 1px 7px;
+  color: var(--muted);
+  margin-top: -4px;
+}
+.eat-tag + .eat-tag::before {
+  content: "·";
+  margin: 0 5px;
+  color: #b9b3a4;
 }
 .eat-tag.meal {
-  background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--text);
 }
 .eat-facts {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
-  font-size: 13px;
+  gap: 2px 12px;
+  font-size: 12px;
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 .eat-facts span:first-child {
   color: var(--text);
   font-weight: 600;
 }
 .eat-facts .over {
-  color: #dc2626 !important;
+  color: var(--eat-rec) !important;
 }
 .eat-warn {
   font-size: 12px;
-  color: #b91c1c;
-  background: #fef2f2;
-  border-radius: 6px;
-  padding: 4px 8px;
+  color: #8c1d16;
+  border-left: 2px solid var(--eat-rec);
+  padding: 1px 8px;
 }
 .eat-menus {
   list-style: none;
@@ -308,11 +359,26 @@
 .eat-menus li {
   display: flex;
   justify-content: space-between;
-  gap: 8px;
+  align-items: baseline;
   padding: 2px 0;
 }
+.eat-menus li:has(span + span) span:first-child {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+.eat-menus li:has(span + span) span:first-child::after {
+  content: "";
+  flex: 1;
+  min-width: 12px;
+  margin: 0 6px;
+  border-bottom: 1px dotted #b9b3a4;
+  transform: translateY(-4px);
+}
 .eat-menus li span:last-child {
-  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text);
   white-space: nowrap;
 }
 .eat-menus .eat-more {
@@ -321,9 +387,9 @@
 }
 .eat-memo {
   font-size: 13px;
-  background: #f8fafc;
-  border-radius: 8px;
-  padding: 8px 10px;
+  color: #4a473f;
+  border-left: 2px solid var(--border);
+  padding: 1px 0 1px 9px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -331,9 +397,10 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
   margin-top: auto;
-  padding-top: 4px;
+  padding-top: 9px;
+  border-top: 1px solid var(--border);
 }
 .eat-foot-spacer {
   flex: 1;
@@ -383,10 +450,16 @@
 .eat .btn-mini {
   padding: 6px 12px;
 }
+.eat .login-card {
+  text-align: left;
+}
 
 @media (max-width: 520px) {
   .wrap.eat {
-    padding: 20px 16px 48px;
+    padding: 12px 16px 48px;
+  }
+  .eat-head h1 {
+    font-size: 36px;
   }
   .eat-two {
     grid-template-columns: 1fr;
@@ -400,7 +473,7 @@
   }
   .eat-form {
     max-height: 92vh;
-    border-radius: 14px 14px 0 0;
+    border-radius: 0;
   }
 }
 
@@ -428,10 +501,10 @@
   margin-top: 8px;
 }
 .eat .btn-mini:disabled {
-  opacity: 0.45;
+  opacity: 0.4;
   cursor: not-allowed;
 }
 .eat .btn-mini.eat-danger:hover:not(:disabled) {
-  border-color: #dc2626;
-  color: #dc2626;
+  border-color: var(--eat-rec);
+  color: var(--eat-rec);
 }

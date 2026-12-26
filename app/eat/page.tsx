@@ -252,7 +252,7 @@ export default function EatPage() {
         </div>
         <div className="eat-head-actions">
           <button className="eat-btn primary" onClick={() => setFormFor("new")}>
-            + 가게 등록
+            가게 등록
           </button>
           {admin ? (
             <button className="eat-btn" onClick={handleLogout}>
@@ -345,14 +345,15 @@ export default function EatPage() {
           </label>
         </div>
         <button className="btn eat-pick-btn" onClick={pick} disabled={!filtered.length}>
-          🎲 {picked ? "다시 뽑기" : "랜덤으로 뽑기"} <span className="eat-pick-count">({filtered.length}곳 중)</span>
+          {picked ? "다시 뽑기" : "랜덤으로 뽑기"}
+          <span className="eat-pick-count">{filtered.length}곳 중</span>
         </button>
       </div>
 
       <div ref={pickRef}>
         {picked && (
           <div className="eat-picked">
-            <div className="eat-picked-label">오늘은 여기 어때요?</div>
+            <div className="eat-picked-label">뽑힌 가게</div>
             <RestaurantCard {...cardProps(picked)} highlight />
           </div>
         )}
@@ -365,9 +366,9 @@ export default function EatPage() {
       ) : error ? (
         <div className="error">{error}</div>
       ) : restaurants.length === 0 ? (
-        <div className="card eat-empty">아직 등록된 가게가 없습니다. 첫 가게를 등록해 보세요.</div>
+        <div className="card eat-empty">등록된 가게가 없습니다.</div>
       ) : filtered.length === 0 ? (
-        <div className="card eat-empty">조건에 맞는 가게가 없습니다. 필터를 조금 풀어 보세요.</div>
+        <div className="card eat-empty">조건에 맞는 가게가 없습니다.</div>
       ) : (
         <>
           <div className="eat-count">
@@ -527,7 +528,7 @@ function RestaurantCard({
           <span className="eat-nolink">배민 링크 없음</span>
         )}
         <button className={liked ? "eat-btn liked" : "eat-btn"} onClick={onLike} disabled={liked}>
-          👍 {r.likes}
+          좋아요 <span className="eat-count-num">{r.likes}</span>
         </button>
         <button className="eat-btn" onClick={onOrdered} title="랜덤 뽑기에서 며칠간 덜 나오게 됩니다">
           {ordered === 0 ? "오늘 주문함 ✓" : "여기서 주문함"}
